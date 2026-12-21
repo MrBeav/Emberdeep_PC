@@ -1,0 +1,7 @@
+# Feastery wall prop: three slumped grain sacks, one open with a wooden scoop (front faces -y). Smooth shaded.
+smooth(70)
+_sk = revolve([(0,0),(0.09,0.0),(0.115,0.05),(0.105,0.15),(0.075,0.21),(0.04,0.235),(0,0.24)], segs=9) | deform("bend", axis=z, angle=12, subdivs=4)
+sacks = [_sk | rot(0, 0, 20) | move(-0.1, 0.02, 0), _sk | scale(0.95,0.95,0.85) | rot(0, 0, -40) | move(0.11, 0.05, 0), _sk | scale(0.9,0.9,0.85) | rot(78, 0, 25) | move(0.0, -0.12, 0.08)] | union() | mat("fs_burlap", color=(0.66,0.53,0.34), roughness=1)
+grain = sphere(0.075, segs=8, rings=4) | scale(1, 1, 0.35) | move(-0.1, 0.02, 0.225) | mat("fs_grain", color=(0.86,0.74,0.42))
+spill = [sphere(0.035, segs=5, rings=3) | scale(1.4, 1, 0.35) | move(0.05 - 0.08*i, -0.21 - 0.02*i, 0.004) for i in range(3)] | union() | mat("fs_grain", color=(0.86,0.74,0.42))
+scoop = [sphere(0.035, segs=8, rings=5) | cut(box(0.1, 0.1, 0.05, z0=0.01)), cyl(0.008, 0.1, segs=5, axis=x, at=(0.07, 0, 0.0))] | union() | rot(0, -25, 30) | move(-0.07, 0.03, 0.26) | mat("fs_wood", color=(0.46,0.32,0.18))

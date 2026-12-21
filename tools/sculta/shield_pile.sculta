@@ -1,0 +1,7 @@
+# Training floor clutter: dropped round shields and wooden practice swords, one shield propped on another (front faces -y).
+smooth(55)
+_sh = [cyl(0.12, 0.022, segs=14, z0=0), cyl(0.035, 0.03, segs=10, z0=0.005)] | union()
+shields = [_sh | move(-0.08, 0.04, 0), _sh | rot(55, 0, 30) | move(0.1, 0.1, 0.06)] | union() | mat("sp_shield", color=(0.55,0.2,0.16))
+shield2 = _sh | scale(0.9, 0.9, 1) | rot(4, 3, 0) | move(-0.08, 0.04, 0.025) | mat("sp_shield2", color=(0.22,0.32,0.5))
+rims = [torus(0.12, 0.009, segs=16, rings=3) | move(-0.08, 0.04, 0.012), torus(0.12, 0.009, segs=16, rings=3) | rot(55, 0, 30) | move(0.1, 0.1, 0.06)] | union() | mat("sp_iron", color=(0.32,0.32,0.34), metallic=0.7)
+swords = [[box(0.03, 0.34, 0.016, z0=0), box(0.11, 0.025, 0.022, z0=0, at=(0, 0.17, 0)), cyl(0.012, 0.08, segs=5, axis=y, at=(0, 0.22, 0.01))] | union() | rot(0, 0, a) | move(px, py, 0.004) for (a, px, py) in [(70, 0.02, -0.16), (110, -0.05, -0.2)]] | union() | mat("sp_wood", color=(0.6,0.45,0.27))

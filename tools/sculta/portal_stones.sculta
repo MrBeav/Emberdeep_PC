@@ -1,0 +1,5 @@
+# Portal standing stones: four chamfered monoliths at the portal's corners with a carved notch where the
+# rune floats. Light greys: the game tints them per portal (yours or the rival's).
+def stone(x, y, n) = box(0.13, 0.13, 0.52, z0=0.0) | bevel(vertical, 0.025) | deform("taper", factor=0.35) | cut(box(0.06, 0.2, 0.05, z0=0.36)) | rot(0, 3*(2*(n % 2) - 1), 45 + 11*n) | move(x, y, 0.03)
+stones = [stone(0.36*(2*(i % 2) - 1), 0.36*(2*(i // 2) - 1), i) for i in range(4)] | union() | flat() | mat("ps_stone", color=(0.92,0.92,0.92), roughness=0.95)
+plinths = [cyl(0.11, 0.05, segs=6, z0=0, at=(0.36*(2*(i % 2) - 1), 0.36*(2*(i // 2) - 1), 0)) for i in range(4)] | union() | mat("ps_base", color=(0.7,0.7,0.7))

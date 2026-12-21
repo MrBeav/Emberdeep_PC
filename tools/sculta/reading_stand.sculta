@@ -1,0 +1,7 @@
+# Library reading stand: a carved wooden post on a round foot holding a big open tome (front faces -y).
+smooth(50)
+stand = [revolve([(0,0),(0.13,0),(0.12,0.03),(0.06,0.05),(0.035,0.09),(0.045,0.14),(0.03,0.22),(0.04,0.3),(0.03,0.34),(0,0.34)], segs=10)] | union() | mat("rs_wood", color=(0.36,0.22,0.12))
+desk = box(0.3, 0.22, 0.03) | rot(-20, 0, 0) | move(0, 0, 0.38) | mat("rs_wood2", color=(0.3,0.18,0.1))
+cover = box(0.32, 0.23, 0.015) | rot(-20, 0, 0) | move(0, -0.005, 0.4) | mat("rs_cover", color=(0.36,0.16,0.32))
+pages = [box(0.145, 0.21, 0.025) | rot(0, s*6, 0) | move(s*0.075, 0, 0) for s in [-1, 1]] | union() | rot(-20, 0, 0) | move(0, -0.01, 0.415) | mat("rs_page", color=(0.94,0.9,0.8))
+ribbon = box(0.012, 0.004, 0.08) | move(0.02, -0.118, 0.345) | mat("rs_ribbon", color=(0.75,0.18,0.15))

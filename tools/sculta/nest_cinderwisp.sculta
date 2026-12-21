@@ -1,0 +1,5 @@
+# Cinderwisp's nest: a low stone fire bowl full of glowing coals, ringed by four leaning standing stones.
+bowl = revolve([(0.3,0),(0.31,0.06),(0.29,0.12),(0.24,0.12),(0.22,0.09),(0,0.09)], segs=10) | flat() | mat("nc_stone", color=(0.29,0.27,0.27), roughness=0.95)
+coals = [icosphere(0.05 + 0.02*rand(i, 3), subdiv=0) | scale(1,1,0.6) | move(0.16*sqrt(rand(i, 4))*cos(2*pi*rand(i, 5)), 0.16*sqrt(rand(i, 4))*sin(2*pi*rand(i, 5)), 0.1) | flat() for i in range(9)] | union() | mat("nc_coal", color=(1,0.42,0.1), emissive=(1,0.4,0.08))
+hot = [icosphere(0.035, subdiv=0) | move(0.08*cos(2.1*i), 0.08*sin(2.1*i), 0.13) | flat() for i in range(3)] | union() | mat("nc_hot", color=(1,0.78,0.3), emissive=(1,0.75,0.28))
+stones = [box(0.07, 0.07, 0.24, z0=0) | deform("taper", factor=0.4) | rot(-10, 0, 0) | rot(0, 0, 90*i + 40) | move(0.37*cos(pi/2*i + 0.7), 0.37*sin(pi/2*i + 0.7), 0) | flat() for i in range(4)] | union() | mat("nc_stone2", color=(0.22,0.2,0.21))

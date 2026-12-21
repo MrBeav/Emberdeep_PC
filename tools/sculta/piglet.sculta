@@ -1,0 +1,11 @@
+# Feastery piglet (front faces -y): round pink body, snout, floppy ears and a curly tail. Smooth shaded.
+smooth(70)
+_pink = (0.93,0.62,0.6)
+body = sphere(0.1, segs=11, rings=7) | scale(0.8, 1.2, 0.78) | move(0, 0.02, 0.12) | mat("pg_pink", color=_pink)
+head = sphere(0.07, segs=9, rings=6) | move(0, -0.12, 0.15) | mat("pg_pink", color=_pink)
+snout = cyl(0.035, 0.035, segs=9, axis=y, at=(0, -0.19, 0.14)) | mat("pg_snout", color=(0.88,0.48,0.5))
+nostrils = [sphere(0.009, segs=4, rings=3) | move(s*0.014, -0.208, 0.145) for s in [-1, 1]] | union() | mat("pg_dark", color=(0.35,0.15,0.15))
+eyes = [sphere(0.011, segs=4, rings=3) | move(s*0.035, -0.175, 0.185) for s in [-1, 1]] | union() | mat("pg_dark", color=(0.1,0.06,0.06))
+ears = [sphere(0.03, segs=6, rings=4) | scale(1, 0.45, 1.3) | rot(-50, s*20, 0) | move(s*0.047, -0.13, 0.205) for s in [-1, 1]] | union() | mat("pg_ear", color=(0.85,0.5,0.5))
+legs = [cone(0.022, 0.017, 0.07, segs=5, z0=0, at=((j % 2)*0.09 - 0.045, (j // 2)*0.14 - 0.05, 0)) for j in range(4)] | union() | mat("pg_pink2", color=(0.86,0.56,0.54))
+tail = torus(0.022, 0.008, segs=8, rings=4) | rot(0, 90, 0) | move(0, 0.14, 0.17) | mat("pg_pink2", color=(0.86,0.56,0.54))

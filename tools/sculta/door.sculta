@@ -1,0 +1,8 @@
+# Iron Door (trap 3): planked door in an iron frame with bands, studs and ring pulls.
+# Width along x. The game scales it to fill the tile (0.98 x 1.1 x 0.2).
+_planks = [box(0.19, 0.1, 1.02, z0=0, at=(-0.4 + 0.2*i, 0, 0)) | bevel(vertical, 0.008) for i in range(5)]
+planks = _planks | union() | mat("door_wood", color=(0.4,0.27,0.16), roughness=0.9)
+frame = [box(0.08, 0.2, 1.1, z0=0, at=(-0.47,0,0)), box(0.08, 0.2, 1.1, z0=0, at=(0.47,0,0)), box(1.02, 0.2, 0.08, z0=1.02)] | union() | mat("door_iron", color=(0.36,0.38,0.41), metallic=0.8)
+bands = [box(0.9, 0.13, 0.07, z0=z) for z in [0.14, 0.5, 0.86]] | union() | mat("door_band", color=(0.3,0.31,0.34), metallic=0.8)
+studs = [sphere(0.018, segs=6, rings=3, at=(-0.36 + 0.18*((j // 2) % 5), (2*(j % 2) - 1)*0.066, 0.175 + 0.36*(j // 10))) for j in range(30)] | union() | mat("door_stud", color=(0.55,0.56,0.58), metallic=0.9)
+rings = [torus(0.055, 0.011, segs=12, rings=4) | rot(90,0,0) | move(0.22, s*0.085, 0.5) for s in [-1, 1]] | union() | mat("door_stud", color=(0.55,0.56,0.58), metallic=0.9)

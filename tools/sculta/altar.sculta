@@ -1,0 +1,9 @@
+# Sun Altar (the heroes' altar you burn to win): a three-step round dais and a fluted column with gold trim.
+# The game keeps the animated sun disc above it (at 1.05) and the light shafts.
+dais = revolve([(0.5,0),(0.5,0.07),(0.42,0.07),(0.42,0.13),(0.34,0.13),(0.34,0.19),(0,0.19)], segs=16) | flat() | mat("al_stone", color=(0.91,0.89,0.82), roughness=0.8)
+_shaft = cyl(0.15, 0.62, segs=16, z0=0.24) | cut([box(0.05, 0.05, 0.56, z0=0.27) | move(0.16, 0, 0) | rot(0, 0, 45*i) for i in range(8)])
+shaft = _shaft | flat() | mat("al_stone2", color=(0.85,0.82,0.74), roughness=0.8)
+base = revolve([(0.2,0.19),(0.2,0.24),(0.15,0.27),(0,0.27)], segs=16) | mat("al_stone", color=(0.91,0.89,0.82), roughness=0.8)
+capital = revolve([(0.15,0.84),(0.22,0.9),(0.22,0.95),(0,0.95)], segs=16) | mat("al_stone", color=(0.91,0.89,0.82), roughness=0.8)
+trim = [torus(0.2, 0.015, segs=24, rings=4) | move(0,0,z) for z in [0.245, 0.925]] | union() | mat("al_gold", color=(0.95,0.78,0.36), metallic=0.9)
+sunring = torus(0.47, 0.012, segs=32, rings=4) | move(0,0,0.075) | mat("al_gold", color=(0.95,0.78,0.36), metallic=0.9)

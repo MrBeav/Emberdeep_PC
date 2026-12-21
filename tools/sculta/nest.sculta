@@ -1,0 +1,7 @@
+# Feastery nest: a soft, lumpy ring of straw round a hollow, with two eggs. Smooth shaded.
+smooth(60)
+_ring = torus(0.66, 0.3, segs=12, rings=5) | scale(1, 1, 0.9) | move(0, 0, 0.26)
+_tufts = [sphere(0.24, segs=6, rings=4) | scale(1.4, 0.8, 0.7) | rot(0, 15, 360*i/5 + 30*rand(i, 3)) | move(0.7*cos(2*pi*i/5 + rand(i, 5)), 0.7*sin(2*pi*i/5 + rand(i, 5)), 0.42 + 0.06*rand(i, 4)) for i in range(5)]
+straw = union([_ring] + _tufts) | mat("nest_straw", color=(0.66,0.52,0.3), roughness=1)
+bed = cyl(0.62, 0.12, segs=10, z0=0) | mat("nest_bed", color=(0.5,0.38,0.22))
+eggs = [sphere(0.22, segs=8, rings=5) | scale(1,1,1.3) | rot(0, 20*s, 0) | move(x, y, 0.3) for (x, y, s) in [(-0.15,0.05,1),(0.17,-0.08,-1)]] | union() | mat("nest_egg", color=(0.94,0.9,0.8))

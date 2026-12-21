@@ -1,0 +1,5 @@
+# Ember Shrine floor prop: a glowing fissure in the floor, with a raised, scorched lip (front faces -y). Flat, so creatures walk over it.
+smooth(40)
+_path = [(-0.3, -0.1), (-0.16, -0.02), (-0.05, -0.06), (0.06, 0.03), (0.18, 0.0), (0.3, 0.09)]
+glow = [tube([(a, b, 0.004), (c, d, 0.004)], r=0.022) | scale(1, 1, 0.25) for (a, b, c, d) in [(-0.3, -0.1, -0.16, -0.02), (-0.16, -0.02, -0.05, -0.06), (-0.05, -0.06, 0.06, 0.03), (0.06, 0.03, 0.18, 0.0), (0.18, 0.0, 0.3, 0.09), (-0.05, -0.06, -0.02, -0.17), (0.06, 0.03, 0.1, 0.14)]] | union() | mat("ek_glow", color=(1,0.5,0.15), emissive=(1,0.42,0.1))
+lip = [sphere(0.05, segs=7, rings=3) | scale(1.6, 1, 0.12) | rot(0, 0, 30*i) | move(x, y, 0) for (i, x, y) in [(0, -0.23, -0.06), (1, -0.1, -0.04), (2, 0.0, -0.01), (3, 0.12, 0.02), (4, 0.24, 0.05)]] | union() | mat("ek_soot", color=(0.14,0.11,0.11), roughness=1)

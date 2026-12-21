@@ -1,0 +1,4 @@
+# Treasury wall prop: gold bars stacked 3-2-1 on a low pallet.
+pallet = [box(0.36, 0.2, 0.025, z0=0.0), box(0.36, 0.03, 0.02, z0=0.0, at=(0,-0.08,0)), box(0.36, 0.03, 0.02, z0=0.0, at=(0,0.08,0))] | union() | mat("bs_wood", color=(0.4,0.27,0.15))
+def bar(x, z) = extrude2d([(-0.05,0),(0.05,0),(0.038,0.045),(-0.038,0.045)], -0.08, 0.08) | rot(90, 0, 0) | move(x, 0, z)
+bars = [bar(-0.11, 0.025), bar(0, 0.025), bar(0.11, 0.025), bar(-0.055, 0.07), bar(0.055, 0.07), bar(0, 0.115)] | union() | mat("bs_gold", color=(0.98,0.78,0.3), metallic=0.9, roughness=0.25)

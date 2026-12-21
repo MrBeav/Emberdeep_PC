@@ -1,0 +1,7 @@
+# Den wall prop: a hide stretched on a timber frame, with a fur draped at its foot. Front faces -y.
+frame = [cyl(0.018, 0.62, segs=5, z0=0, at=(x, 0, 0)) for x in [-0.2, 0.2]] + [cyl(0.015, 0.44, segs=5, axis=x, at=(0, 0, z)) for z in [0.12, 0.58]]
+rack = frame | union() | mat("hr_wood", color=(0.36,0.24,0.14))
+hide = extrude2d([(-0.17,0.14),(-0.12,0.1),(0,0.13),(0.12,0.1),(0.17,0.15),(0.15,0.36),(0.18,0.56),(0.1,0.54),(0,0.57),(-0.1,0.53),(-0.18,0.56),(-0.15,0.35)], -0.008, 0.008) | rot(90, 0, 0) | move(0, -0.01, 0) | mat("hr_hide", color=(0.62,0.46,0.3), roughness=1)
+lace = [tube([((2*(j % 2) - 1)*0.2, -0.012, 0.18 + 0.12*(j // 2)), ((2*(j % 2) - 1)*0.16, -0.012, 0.2 + 0.12*(j // 2))], r=0.004) for j in range(8)]
+laces = lace | union() | mat("hr_lace", color=(0.5,0.38,0.24))
+fur = icosphere(1, subdiv=1) | scale(0.16, 0.1, 0.04) | move(0.02, -0.12, 0.02) | flat() | mat("hr_fur", color=(0.42,0.34,0.26), roughness=1)

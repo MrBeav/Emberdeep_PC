@@ -1,0 +1,5 @@
+# Stone Bridge deck tile: worn flagstones. Light greys, tinted by the game. Scaled to 1 x 0.06 x 1.
+def flag(j) = box(0.47 - 0.04*rand(j, 2), 0.31 - 0.03*rand(j, 3), 0.05 + 0.01*rand(j, 4), z0=0.01, at=(-0.25 + 0.5*(j % 2) + 0.25*((j // 2) % 2) - 0.125, -0.33 + 0.33*(j // 2), 0)) | bevel(top_rim, 0.02)
+stones = [flag(j) for j in [0, 3, 4]] | union() | mat("ds_0", color=(0.98,0.98,0.96))
+stones2 = [flag(j) for j in [1, 2, 5]] | union() | mat("ds_1", color=(0.86,0.86,0.84))
+bed = box(1.0, 1.0, 0.02, z0=0) | mat("ds_bed", color=(0.55,0.55,0.55))

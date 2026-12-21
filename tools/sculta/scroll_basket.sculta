@@ -1,0 +1,6 @@
+# Library floor prop: a wicker basket stuffed with rolled scrolls, one fallen out beside it (front faces -y).
+smooth(55)
+basket = revolve([(0,0),(0.1,0),(0.12,0.04),(0.13,0.16),(0.12,0.17),(0.11,0.05),(0.09,0.02),(0,0.02)], segs=12) | mat("sb_wicker", color=(0.6,0.45,0.26), roughness=1)
+bands = [torus(0.128, 0.008, segs=16, rings=3) | move(0, 0, z) for z in [0.06, 0.12]] | union() | mat("sb_wicker2", color=(0.45,0.32,0.18))
+scrolls = [cyl(0.022, 0.26 + 0.05*rand(i, 1), segs=8, z0=0) | rot(12*rand(i, 2) - 6 + 8*(i % 2), 12*rand(i, 3) - 6, 0) | move(0.06*cos(2*pi*i/5), 0.06*sin(2*pi*i/5), 0.03) for i in range(5)] + [cyl(0.024, 0.22, segs=8, axis=x) | rot(0, 0, 30) | move(0.1, -0.17, 0.024)] | union() | mat("sb_paper", color=(0.9,0.84,0.68))
+ties = [cyl(0.026, 0.012, segs=8, z0=0.1, at=(0.06*cos(2*pi*i/5), 0.06*sin(2*pi*i/5), 0)) for i in [0, 2]] | union() | mat("sb_tie", color=(0.7,0.18,0.15))

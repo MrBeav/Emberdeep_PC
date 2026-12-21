@@ -1,0 +1,7 @@
+# Gravewight's nest: an open grave edged with stone, dark soil, a headstone at the back with a ghost lamp, and candles.
+soil = box(0.34, 0.58, 0.03, z0=0) | mat("nw_soil", color=(0.17,0.13,0.1), roughness=1)
+edge = [box(0.42, 0.07, 0.06, z0=0, at=(0, 0.31, 0)), box(0.42, 0.07, 0.06, z0=0, at=(0, -0.31, 0)), box(0.07, 0.58, 0.06, z0=0, at=(0.2, 0, 0)), box(0.07, 0.58, 0.06, z0=0, at=(-0.2, 0, 0))] | union() | mat("nw_stone", color=(0.33,0.33,0.31), roughness=0.95)
+head = [box(0.26, 0.07, 0.3, z0=0), cyl(0.13, 0.07, segs=10, axis=y, at=(0, 0, 0.3))] | union() | rot(-6, 0, 0) | move(0, 0.39, 0) | flat() | mat("nw_stone2", color=(0.46,0.46,0.44), roughness=0.95)
+lamp = icosphere(0.03, subdiv=1) | move(0, 0.34, 0.34) | mat("nw_glow", color=(0.5,1,0.63), emissive=(0.45,1,0.6))
+candles = [cyl(0.018, 0.06 + 0.03*i, segs=6, z0=0.06, at=(0.27, -0.2 + 0.1*i, 0)) for i in range(3)] | union() | mat("nw_wax", color=(0.88,0.85,0.76))
+flames = [cone(0.014, 0, 0.04, segs=5, z0=0.12 + 0.03*i, at=(0.27, -0.2 + 0.1*i, 0)) for i in range(3)] | union() | mat("nw_flame", color=(0.6,1,0.7), emissive=(0.55,1,0.65))

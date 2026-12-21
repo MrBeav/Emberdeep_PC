@@ -1,0 +1,7 @@
+# Feastery trough along x: a hollowed half-log on two forked stands, heaped with grain. Smooth shaded.
+smooth(50)
+_log = cyl(0.1, 0.62, segs=14, axis=x, at=(0, 0, 0.15)) | cut(box(0.7, 0.3, 0.2, z0=0.17)) | cut(cyl(0.075, 0.56, segs=14, axis=x, at=(0, 0, 0.15)))
+trough = _log | mat("tro_wood", color=(0.45,0.31,0.18))
+ends = [cyl(0.1, 0.02, segs=14, axis=x, at=(px, 0, 0.15)) | cut(box(0.05, 0.3, 0.2, z0=0.17, at=(px, 0, 0))) for px in [-0.3, 0.3]] | union() | mat("tro_dark", color=(0.33,0.23,0.14))
+legs = [cyl(0.022, 0.12, segs=6, z0=0, at=(x, 0, 0)) | rot(0, 8*x/0.24, 0) for x in [-0.24, 0.24]] | union() | mat("tro_dark", color=(0.33,0.23,0.14))
+grain = [sphere(0.1, segs=8, rings=5) | scale(1.5, 0.75, 0.35) | move(-0.15 + 0.15*i, 0.01*(i % 2), 0.165) for i in range(3)] | union() | mat("tro_grain", color=(0.8,0.68,0.4))

@@ -1,0 +1,8 @@
+# Training archery target: a straw butt on a wooden tripod with three arrows stuck in it (front faces -y).
+smooth(55)
+legs = [tube([(0.2*cos(a), 0.2*sin(a) + 0.06, 0), (0.06*cos(a), 0.06*sin(a) + 0.02, 0.55)], r=0.018) for a in [0.6, 2.54, 4.71]] | union() | mat("dt_wood", color=(0.4,0.27,0.15))
+butt = cyl(0.21, 0.08, segs=16, axis=y) | rot(-12, 0, 0) | move(0, -0.02, 0.48) | mat("dt_straw", color=(0.78,0.64,0.34), roughness=1)
+rings = [cyl(r, 0.01, segs=16, axis=y) | rot(-12, 0, 0) | move(0, -0.065 - 0.002*i, 0.48) for (i, r) in [(0, 0.17), (1, 0.11), (2, 0.05)]] | union() | mat("dt_paint", color=(0.85,0.82,0.75))
+rings2 = [cyl(r, 0.012, segs=16, axis=y) | rot(-12, 0, 0) | move(0, -0.068 - 0.002*i, 0.48) for (i, r) in [(0, 0.14), (2, 0.025)]] | union() | mat("dt_red", color=(0.66,0.16,0.13))
+arrows = [cyl(0.006, 0.24, segs=4, axis=y) | rot(-12 + dz, 0, dx) | move(x, -0.17, z) for (x, z, dx, dz) in [(0.05, 0.53, 8, -6), (-0.08, 0.42, -12, 5), (0.02, 0.46, 3, 10)]] | union() | mat("dt_shaft", color=(0.7,0.58,0.4))
+fletch = [box(0.03, 0.04, 0.004) | rot(-12 + dz, 0, dx) | move(x, -0.28, z) for (x, z, dx, dz) in [(0.05, 0.53, 8, -6), (-0.08, 0.42, -12, 5), (0.02, 0.46, 3, 10)]] | union() | mat("dt_feather", color=(0.9,0.88,0.82))

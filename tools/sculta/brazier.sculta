@@ -1,0 +1,7 @@
+# Brazier (Ember Shrine and Workshop floors): a rounded, dented iron bowl of glowing coals on three curved legs.
+# Instanced and fitted to the old shape's bounds; the flames come from the game.
+smooth(55)
+bowl = revolve([(0.5,0.62),(0.57,0.68),(0.62,0.86),(0.6,1.0),(0.52,1.0),(0.48,0.82),(0.4,0.72),(0,0.7)], segs=10) | mat("brz_iron", color=(0.26,0.23,0.22), metallic=0.7)
+lip = torus(0.57, 0.035, segs=12, rings=3) | move(0, 0, 1.0) | mat("brz_iron2", color=(0.33,0.29,0.27), metallic=0.7)
+legs = [tube([(0.3*cos(a*pi/180),0.3*sin(a*pi/180),0.72),(0.5*cos(a*pi/180),0.5*sin(a*pi/180),0.45),(0.58*cos(a*pi/180),0.58*sin(a*pi/180),0.15),(0.66*cos(a*pi/180),0.66*sin(a*pi/180),0)], r=0.055) for a in [90, 210, 330]] | union() | mat("brz_iron", color=(0.26,0.23,0.22), metallic=0.7)
+coals = [icosphere(0.16 + 0.05*rand(i, 1), subdiv=0) | scale(1, 1, 0.6) | move(0.28*cos(2.1*i), 0.28*sin(2.1*i), 0.92) for i in range(5)] + [icosphere(0.22, subdiv=1) | scale(1, 1, 0.6) | move(0, 0, 0.95)] | union() | mat("brz_coal", color=(1,0.45,0.12))

@@ -1,0 +1,3 @@
+# Graveyard: a leaning iron cross over a dirt mound.
+mound = icosphere(1, subdiv=1) | scale(0.2, 0.32, 0.06) | move(0, -0.05, 0) | flat() | mat("gv_dirt", color=(0.29,0.23,0.16), roughness=1)
+cross = [box(0.04, 0.04, 0.36, z0=0), box(0.2, 0.04, 0.04, at=(0,0,0.25)), sphere(0.03, segs=6, rings=4, at=(0,0,0.37))] | union() | rot(0, 8, 0) | move(0, 0.25, 0) | flat() | mat("gv_iron", color=(0.33,0.33,0.31), metallic=0.6)

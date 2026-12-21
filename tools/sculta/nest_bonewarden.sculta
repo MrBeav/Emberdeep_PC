@@ -1,0 +1,7 @@
+# Bonewarden's nest: a stone sarcophagus with its lid slid aside, a skull on the lid and a cold blue glow inside.
+_box = box(0.36, 0.64, 0.17, z0=0) | bevel(vertical, 0.02) | cut(box(0.28, 0.56, 0.17, z0=0.04))
+coffin = _box | mat("nb_stone", color=(0.3,0.29,0.28), roughness=0.95)
+inner = box(0.28, 0.56, 0.02, z0=0.04) | mat("nb_glow", color=(0.37,0.85,1), emissive=(0.3,0.75,0.95))
+lid = box(0.38, 0.66, 0.05) | rot(0, -8, 8) | move(0.12, 0.04, 0.17) | mat("nb_lid", color=(0.44,0.43,0.41), roughness=0.95)
+skull = [sphere(0.06, segs=8, rings=6), box(0.06, 0.05, 0.04, at=(0, -0.04, -0.04))] | union() | cut(sphere(0.016, segs=5, rings=3), at=[(-0.022, -0.055, 0.0), (0.022, -0.055, 0.0)]) | move(0.16, -0.16, 0.26) | flat() | mat("nb_bone", color=(0.9,0.87,0.8))
+bones = [cyl(0.012, 0.13, segs=5, axis=x) | rot(0, 0, 40*i - 30) | move(-0.26 + 0.04*i, -0.3 + 0.03*i, 0.012) for i in range(3)] | union() | mat("nb_bone", color=(0.9,0.87,0.8))

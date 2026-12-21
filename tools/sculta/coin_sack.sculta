@@ -1,0 +1,5 @@
+# Treasury wall prop: a tied burlap sack of coins with a few spilled in front (front faces -y).
+sack = revolve([(0,0),(0.1,0.0),(0.13,0.06),(0.12,0.14),(0.07,0.2),(0.035,0.23),(0,0.23)], segs=9) | flat() | mat("cs_burlap", color=(0.6,0.47,0.3), roughness=1)
+neck = [cyl(0.04, 0.03, segs=8, z0=0.22), cone(0.06, 0.02, 0.06, segs=8, z0=0.25)] | union() | mat("cs_burlap2", color=(0.52,0.4,0.25), roughness=1)
+tie = torus(0.042, 0.008, segs=10, rings=3) | move(0,0,0.235) | mat("cs_rope", color=(0.75,0.6,0.35))
+coins = [cyl(0.035, 0.009, segs=8, z0=0) | rot(15*(i % 2), 0, 0) | move(-0.08 + 0.05*i, -0.15 - 0.03*rand(i, 2), 0.002 + 0.01*(i % 2)) for i in range(4)] | union() | mat("cs_coin", color=(1,0.82,0.36), metallic=0.85, roughness=0.3)

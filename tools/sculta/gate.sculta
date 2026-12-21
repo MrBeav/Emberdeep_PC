@@ -1,0 +1,7 @@
+# Heroes' gate: two pale columns and a pointed arch with a gold sun boss. The opening (x within 0.31, up to 0.9)
+# stays clear for the game's veil. Front faces -y (towards the game's +z).
+cols = [union([box(0.18, 0.2, 0.08, z0=0), cyl(0.06, 0.78, segs=8, z0=0.08), box(0.17, 0.19, 0.06, z0=0.86)]) | move(s*0.38, 0, 0) for s in [-1, 1]] | union() | flat() | mat("gt_stone", color=(0.85,0.82,0.77), roughness=0.85)
+_arch = extrude2d([(-0.48,0.92),(0.48,0.92),(0.48,1.04),(0.2,1.18),(0,1.25),(-0.2,1.18),(-0.48,1.04)], -0.1, 0.1) | rot(90,0,0)
+arch = _arch | cut(extrude2d([(-0.31,0.8),(0.31,0.8),(0.31,0.98),(0,1.1),(-0.31,0.98)], -0.2, 0.2) | rot(90,0,0)) | flat() | mat("gt_stone2", color=(0.91,0.89,0.82), roughness=0.85)
+sun = cyl(0.07, 0.03, segs=12, axis=y, at=(0,-0.11,1.1)) | mat("gt_gold", color=(1,0.84,0.4), emissive=(0.9,0.7,0.25))
+rays = [box(0.02, 0.02, 0.06) | move(0,0,0.1) | rot(0, 45*i, 0) | move(0,-0.11,1.1) for i in range(8)] | union() | mat("gt_gold", color=(1,0.84,0.4), emissive=(0.9,0.7,0.25))

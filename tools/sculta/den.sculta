@@ -1,0 +1,16 @@
+# Den centerpiece: a fire pit ringed with stones and crossed logs.
+# Grand: a bone totem with a horned skull.
+stones = [icosphere(0.09, subdiv=0) | scale(1.1, 0.9, 0.7) | rot(0, 0, 37*i) | move(0.33*cos(2*pi*i/9), 0.33*sin(2*pi*i/9), 0.04) for i in range(9)] | union() | flat() | mat("den_stone", color=(0.3,0.28,0.27), roughness=0.95)
+logs = [cyl(0.045, 0.5, segs=6, axis=x) | rot(0, 12, a) | move(0,0,0.07) for a in [0, 60, 120]] | union() | flat() | mat("den_log", color=(0.3,0.18,0.1))
+ash = cyl(0.27, 0.02, segs=12, z0=0) | mat("den_ash", color=(0.12,0.1,0.09))
+flames = [cone(0.12, 0, 0.45, segs=6, z0=0.04), cone(0.08, 0, 0.32, segs=6, at=(0.08,0.04,0.2), z0=0.04), cone(0.08, 0, 0.28, segs=6, at=(-0.07,-0.05,0.18), z0=0.04)] | union() | mat("den_flame", color=(1,0.55,0.16), emissive=(1,0.5,0.1)) | group("flick", pivot=(0,0,0.04))
+core = cone(0.07, 0, 0.3, segs=6, z0=0.04) | move(0.01,0,0) | mat("den_core", color=(1,0.85,0.4), emissive=(1,0.82,0.35)) | group("flick2", pivot=(0,0,0.04))
+_post = cyl(0.035, 0.9, segs=6, z0=0) 
+_skull = sphere(0.08, segs=10) | scale(1,1.15,1) | cut(sphere(0.022, segs=6), at=[(-0.03,0.075,0.01),(0.03,0.075,0.01)]) | move(0,0,0.96)
+_horns = [tube([(s*0.06,0,0.99),(s*0.14,0,1.05),(s*0.17,0.02,1.15)], r=0.018) for s in [-1, 1]] | union()
+totem = union([_post, _skull, _horns]) | flat() | move(0.3,0.3,0) | mat("den_bone", color=(0.88,0.84,0.74)) | group("grand")
+# A roasting spit across the fire: two forked posts, a bar and a haunch of meat.
+_fork = [cyl(0.022, 0.42, segs=6, z0=0), tube([(0,0,0.4),(-0.05,0,0.5)], r=0.016), tube([(0,0,0.4),(0.05,0,0.5)], r=0.016)] | union()
+spit_posts = [_fork | move(0, y, 0) for y in [-0.28, 0.28]] | union() | mat("den_wood", color=(0.36,0.24,0.14))
+spit_bar = cyl(0.012, 0.66, segs=5, axis=y, at=(0, 0, 0.46)) | mat("den_iron", color=(0.3,0.3,0.32), metallic=0.7)
+meat = [sphere(0.1, segs=8, rings=6) | scale(0.8, 1.2, 0.75), cyl(0.02, 0.16, segs=5, axis=y, at=(0, 0.16, 0))] | union() | move(0, 0.02, 0.46) | flat() | mat("den_meat", color=(0.55,0.27,0.15))

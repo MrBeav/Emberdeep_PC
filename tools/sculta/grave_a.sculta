@@ -1,0 +1,4 @@
+# Graveyard: a round-topped headstone over a dirt mound. The stone stands at the back (y +0.25).
+mound = icosphere(1, subdiv=1) | scale(0.2, 0.32, 0.06) | move(0, -0.05, 0) | flat() | mat("gv_dirt", color=(0.29,0.23,0.16), roughness=1)
+stone = [box(0.22, 0.06, 0.26, z0=0), cyl(0.11, 0.06, segs=10, axis=y, at=(0,0,0.26))] | union() | rot(-4,0,0) | move(0, 0.25, 0) | flat() | mat("gv_stone", color=(0.48,0.48,0.45), roughness=0.95)
+cross = [box(0.07, 0.01, 0.012, at=(0,0.218,0.24)), box(0.012, 0.01, 0.1, at=(0,0.218,0.23))] | union() | mat("gv_carve", color=(0.3,0.3,0.28))

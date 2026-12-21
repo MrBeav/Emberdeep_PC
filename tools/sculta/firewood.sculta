@@ -1,0 +1,6 @@
+# Den wall prop: a stack of split firewood (3-2-1) with an axe in the chopping block beside it. Front faces -y.
+logs = [cyl(0.045, 0.3, segs=7, axis=x, at=(0, -0.1 + 0.09*(j % 3) + 0.045*(j // 3)*(1 - (j // 5)), 0.045 + 0.078*(j // 3) + 0.078*(j // 5))) for j in range(6)] | union() | flat() | mat("fw_bark", color=(0.33,0.22,0.13))
+ends = [cyl(0.038, 0.305, segs=7, axis=x, at=(0, -0.1 + 0.09*(j % 3) + 0.045*(j // 3)*(1 - (j // 5)), 0.045 + 0.078*(j // 3) + 0.078*(j // 5))) for j in range(6)] | union() | flat() | mat("fw_wood", color=(0.72,0.55,0.34))
+block = cyl(0.08, 0.1, segs=8, z0=0, at=(0.24, -0.12, 0)) | mat("fw_bark", color=(0.33,0.22,0.13))
+haft = cyl(0.01, 0.2, segs=4, z0=0) | rot(25, 0, 0) | move(0.24, -0.16, 0.08) | mat("fw_haft", color=(0.5,0.36,0.22))
+head = box(0.012, 0.06, 0.05) | move(0.24, -0.12, 0.11) | mat("fw_iron", color=(0.45,0.46,0.48), metallic=0.8)

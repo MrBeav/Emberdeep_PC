@@ -1,0 +1,7 @@
+# Training striking post: a thick, battered wooden pell with three peg arms and a leg peg, on a heavy foot (front faces -y).
+smooth(55)
+foot = [cyl(0.13, 0.05, segs=10, z0=0), cyl(0.1, 0.03, segs=10, z0=0.05)] | union() | mat("dp_dark", color=(0.28,0.19,0.12))
+trunk = revolve([(0.07,0.08),(0.075,0.3),(0.07,0.55),(0.065,0.8),(0.05,0.84),(0,0.85)], segs=12) | rot(-3, 2, 0) | mat("dp_wood", color=(0.5,0.35,0.2))
+nicks = [box(0.03, 0.02, 0.012) | rot(0, 30*i - 40, 0) | move(0.02*i - 0.03, -0.07, 0.35 + 0.1*i) for i in range(4)] | union() | mat("dp_dark", color=(0.28,0.19,0.12))
+pegs = [cyl(0.018, 0.2, segs=6, axis=y) | rot(-15, 0, a) | move(0, -0.12, z) for (a, z) in [(-25, 0.62), (25, 0.62), (0, 0.48)]] + [tube([(0, -0.06, 0.22), (0, -0.16, 0.2), (0.01, -0.2, 0.12)], r=0.018)] | union() | mat("dp_peg", color=(0.42,0.28,0.15))
+bands = [torus(0.072, 0.009, segs=12, rings=3) | move(0, 0, z) for z in [0.12, 0.76]] | union() | mat("dp_iron", color=(0.3,0.3,0.32), metallic=0.7)

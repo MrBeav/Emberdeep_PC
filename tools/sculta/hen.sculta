@@ -1,0 +1,9 @@
+# Feastery cave hen (front faces -y): smooth, plump and round. One instanced draw call for every hen.
+smooth(70)
+body = sphere(0.1, segs=10, rings=7) | scale(0.85, 1.15, 0.85) | move(0, 0.01, 0.12) | mat("hn_white", color=(0.94,0.91,0.85))
+tail = cone(0.06, 0.012, 0.12, segs=8) | deform("bend", axis=z, angle=25, subdivs=4) | rot(-55, 0, 0) | move(0, 0.1, 0.15) | mat("hn_white2", color=(0.86,0.82,0.74))
+head = sphere(0.055, segs=8, rings=6) | move(0, -0.1, 0.21) | mat("hn_white", color=(0.94,0.91,0.85))
+comb = [sphere(0.018, segs=5, rings=3) | move(0, -0.08 - 0.022*i, 0.265 + 0.006*(i % 2)) for i in range(3)] + [sphere(0.016, segs=5, rings=3) | scale(0.8, 1, 1.4) | move(0, -0.14, 0.17)] | union() | mat("hn_red", color=(0.82,0.18,0.14))
+beak = cone(0.02, 0, 0.045, segs=6, axis=y) | rot(180, 0, 0) | move(0, -0.15, 0.21) | mat("hn_beak", color=(0.95,0.7,0.2))
+eyes = [sphere(0.01, segs=4, rings=3) | move(s*0.035, -0.135, 0.225) for s in [-1, 1]] | union() | mat("hn_eye", color=(0.08,0.06,0.05))
+legs = [cyl(0.008, 0.06, segs=5, z0=0, at=(s*0.035, 0.01, 0)) for s in [-1, 1]] | union() | mat("hn_beak", color=(0.95,0.7,0.2))

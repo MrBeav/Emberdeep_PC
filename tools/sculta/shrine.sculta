@@ -1,0 +1,13 @@
+# Ember Shrine centerpiece: a cracked, rounded stone fire bowl with glowing cracks, coals spilling over its lip, ringed
+# by small leaning standing stones with ember runes. Grand: a cluster of ember crystals floating and turning above it.
+smooth(50)
+bowl = revolve([(0.3,0),(0.31,0.05),(0.16,0.1),(0.11,0.22),(0.15,0.3),(0.3,0.37),(0.35,0.45),(0.31,0.47),(0.27,0.43),(0,0.42)], segs=18) | mat("sh_stone", color=(0.24,0.21,0.22), roughness=0.9)
+cracks = [tube([(0.33*cos(a), 0.33*sin(a), 0.44), (0.29*cos(a + 0.12), 0.29*sin(a + 0.12), 0.37), (0.2*cos(a + 0.05), 0.2*sin(a + 0.05), 0.3)], r=0.008) for a in [0.4, 2.2, 3.9, 5.3]] | union() | mat("sh_crack", color=(1,0.5,0.15), emissive=(1,0.45,0.1))
+coals = [icosphere(0.04 + 0.015*rand(i, 1), subdiv=1) | scale(1, 1, 0.7) | move(0.2*cos(1.3*i), 0.2*sin(1.3*i), 0.44) for i in range(6)] + [icosphere(0.035, subdiv=1) | move(0.38, -0.12, 0.02), icosphere(0.03, subdiv=1) | move(0.4, -0.02, 0.015)] | union() | mat("sh_coal", color=(1,0.42,0.12), emissive=(0.9,0.32,0.06))
+flames = [cone(0.2, 0, 0.62, segs=8, z0=0.42), cone(0.1, 0, 0.42, segs=7, z0=0.42, at=(0.1,0.05,0)), cone(0.1, 0, 0.38, segs=7, z0=0.42, at=(-0.09,-0.06,0))] | union() | mat("sh_flame", color=(1,0.42,0.1), emissive=(1,0.4,0.08)) | group("flick", pivot=(0,0,0.42))
+core = cone(0.11, 0, 0.45, segs=7, z0=0.42) | mat("sh_core", color=(1,0.76,0.3), emissive=(1,0.75,0.28)) | group("flick2", pivot=(0,0,0.42))
+_st = [(0.45, 0.46, 0.22, 8), (1.5, 0.48, 0.17, -10), (2.6, 0.45, 0.25, 6), (3.7, 0.47, 0.19, -7), (4.8, 0.46, 0.23, 9), (5.7, 0.48, 0.16, -5)]
+stones = [revolve([(0.06, 0), (0.07, h*0.3), (0.06, h*0.7), (0.035, h), (0, h*1.08)], segs=7) | scale(1.15, 0.85, 1) | rot(t, 0, 0) | rot(0, 0, a*57.3 + 90) | move(r*cos(a), r*sin(a), 0) for (a, r, h, t) in _st] | union() | mat("sh_menhir", color=(0.5,0.45,0.42), roughness=0.95)
+runes = [box(0.03, 0.01, 0.06) | move(0, -0.06, h*0.6) | rot(0, 0, a*57.3 + 90) | move(r*cos(a), r*sin(a), 0) for (a, r, h, t) in _st] | union() | mat("sh_rune", color=(1,0.5,0.15), emissive=(1,0.45,0.1))
+_cr = [(0, 0, 0.0, 0.14, 0.055), (0.07, 0.03, 35, 0.09, 0.035), (-0.06, 0.04, -30, 0.1, 0.04), (0.02, -0.07, 20, 0.08, 0.03)]
+crystal = [union([cyl(w, l, segs=6, z0=0), cone(w, 0, w*2.2, segs=6, z0=l)]) | rot(t, 0, 0) | move(x, y, 0) for (x, y, t, l, w) in _cr] | union() | move(0, 0, 1.1) | mat("sh_crystal", color=(1,0.35,0.12), emissive=(0.95,0.3,0.05)) | group("grand/spin", pivot=(0,0,1.15))

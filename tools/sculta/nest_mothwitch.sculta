@@ -1,0 +1,8 @@
+# Mothwitch's nest: a silk cocoon hanging from a twig frame over a moss mat, with a small green lantern.
+posts = [cyl(0.022, 0.72, segs=6, z0=0, at=(x, 0, 0)) for x in [-0.33, 0.33]] | union() | mat("nm_wood", color=(0.35,0.27,0.19))
+bar = cyl(0.018, 0.72, segs=6, axis=x, at=(0, 0, 0.7)) | mat("nm_wood", color=(0.35,0.27,0.19))
+cocoon = revolve([(0,0.22),(0.06,0.25),(0.11,0.32),(0.13,0.42),(0.11,0.52),(0.06,0.6),(0,0.63)], segs=10) | flat() | mat("nm_silk", color=(0.91,0.88,0.94))
+bands = [torus(0.125 - abs(k - 1)*0.022, 0.01, segs=12, rings=3) | move(0, 0, 0.36 + 0.06*k) for k in range(3)] | union() | mat("nm_silk2", color=(0.8,0.76,0.86))
+threads = [tube([(s*0.05, 0, 0.62), (s*0.17, 0, 0.7)], r=0.005) for s in [-1, 1]] | union() | mat("nm_silk", color=(0.91,0.88,0.94))
+moss = icosphere(1, subdiv=1) | scale(0.3, 0.22, 0.03) | move(0, 0, 0.01) | flat() | mat("nm_moss", color=(0.3,0.42,0.26), roughness=1)
+lantern = icosphere(0.035, subdiv=1) | move(0.33, -0.05, 0.6) | mat("nm_glow", color=(0.62,1,0.82), emissive=(0.6,1,0.8))

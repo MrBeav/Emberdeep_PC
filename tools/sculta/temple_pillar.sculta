@@ -1,0 +1,4 @@
+# Temple pillar for the room's edge (used when the KayKit pillar isn't loaded).
+base = box(0.2, 0.2, 0.06, z0=0) | bevel(vertical, 0.015) | mat("tp_stone2", color=(0.33,0.33,0.31))
+shaft = cyl(0.08, 0.9, segs=10, z0=0.06) | cut([box(0.03, 0.03, 0.82, z0=0.1) | move(0.085, 0, 0) | rot(0, 0, 36*i) for i in range(10)]) | flat() | mat("tp_stone", color=(0.48,0.48,0.45))
+cap = box(0.2, 0.2, 0.07, z0=0.96) | bevel(vertical, 0.015) | mat("tp_stone2", color=(0.33,0.33,0.31))

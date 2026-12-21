@@ -1,0 +1,4 @@
+# Bridge railing along x: three posts with a top rail and a lower rail. Light greys, tinted by the game. Scaled to 1 x 0.16 x 0.07.
+posts = [box(0.09, 0.07, 0.16, z0=0, at=(x, 0, 0)) | bevel(vertical, 0.01) for x in [-0.455, 0, 0.455]] | union() | mat("rail_post", color=(0.78,0.78,0.78))
+caps = [box(0.11, 0.08, 0.02, z0=0.155, at=(x, 0, 0)) for x in [-0.455, 0, 0.455]] | union() | mat("rail_post", color=(0.78,0.78,0.78))
+rails = [box(1.0, 0.045, 0.03, z0=z) for z in [0.06, 0.12]] | union() | mat("rail_bar", color=(1,1,1))

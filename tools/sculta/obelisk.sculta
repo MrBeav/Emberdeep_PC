@@ -1,0 +1,5 @@
+# Ember Shrine rune post (stands at the room's edge, rune facing in).
+_body = box(0.16, 0.1, 0.5, z0=0) | deform("taper", factor=0.25) | rot(0, 3, 0)
+body = _body | flat() | mat("ob_stone", color=(0.29,0.26,0.27), roughness=0.95)
+cap = revolve([(0,0.48),(0.09,0.5),(0,0.6)], segs=4) | rot(0,0,45) | scale(1, 0.65, 1) | flat() | mat("ob_stone2", color=(0.36,0.33,0.34))
+rune = [box(0.05, 0.01, 0.12, at=(0, -0.06, 0.3)), box(0.09, 0.01, 0.012, at=(0, -0.06, 0.32)), box(0.012, 0.01, 0.05, at=(0.03, -0.06, 0.25)), box(0.012, 0.01, 0.05, at=(-0.03, -0.06, 0.36))] | union() | mat("ob_rune", color=(1,0.48,0.16), emissive=(1,0.45,0.1))

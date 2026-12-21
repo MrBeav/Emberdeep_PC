@@ -1,0 +1,3 @@
+# Workshop anvil on a timber block (instanced, scaled to 0.32 x 0.26 x 0.18 by the game).
+block = box(0.16, 0.13, 0.12, z0=0) | bevel(vertical, 0.01) | mat("anv_wood", color=(0.36,0.23,0.12))
+anvil = extrude2d([(-0.11,0.12),(0.08,0.12),(0.06,0.15),(0.05,0.15),(0.05,0.19),(0.16,0.2),(0.2,0.26),(-0.12,0.26),(-0.16,0.24),(-0.05,0.19),(-0.05,0.15),(-0.09,0.15)], -0.045, 0.045) | rot(90,0,0) | flat() | mat("anv_iron", color=(0.28,0.29,0.31), metallic=0.8)

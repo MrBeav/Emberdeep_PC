@@ -1,0 +1,4 @@
+# Graveyard: a cracked, mossy slab over a dirt mound.
+mound = icosphere(1, subdiv=1) | scale(0.2, 0.32, 0.06) | move(0, -0.05, 0) | flat() | mat("gv_dirt", color=(0.29,0.23,0.16), roughness=1)
+slab = box(0.24, 0.07, 0.22, z0=0) | bevel(vertical, 0.015) | cut(box(0.02, 0.2, 0.12, z0=0.12) | rot(0, 30, 0) | move(0.03, 0, 0)) | rot(-14, 0, 0) | move(0, 0.24, 0) | flat() | mat("gv_stone", color=(0.48,0.48,0.45), roughness=0.95)
+moss = icosphere(1, subdiv=0) | scale(0.1, 0.05, 0.04) | move(0.05, 0.22, 0.2) | flat() | mat("gv_moss", color=(0.29,0.42,0.23))

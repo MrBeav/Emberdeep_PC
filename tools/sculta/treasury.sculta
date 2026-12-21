@@ -1,0 +1,25 @@
+# Treasury centerpiece: a hoard of coins on a mound, an open chest spilling gold, stacked gold bars and a goblet.
+# The "hoard" group grows with how full the Treasury is (the game scales it). Grand: a gold pillar with a turning ember gem.
+R = 0.48
+H = 0.3
+_mound = revolve([(R,0),(R*0.92,H*0.18),(R*0.75,H*0.45),(R*0.5,H*0.75),(R*0.25,H*0.94),(0,H)], segs=12) | flat()
+mound = _mound | mat("tr_gold", color=(0.95,0.72,0.25), metallic=0.8, roughness=0.35) | group("hoard", pivot=(0,0,0))
+def cr(i) = R * 0.95 * sqrt(rand(i, 7))
+def cz(i) = H * (1 - pow(cr(i) / R, 2)) * 0.98
+coins = [cyl(0.04, 0.01, segs=8) | rot(20 + 50*rand(i, 2), 0, 360*rand(i, 3)) | move(cr(i)*cos(2*pi*rand(i, 4)), cr(i)*sin(2*pi*rand(i, 4)), cz(i)) for i in range(44)] | union() | mat("tr_coin", color=(1,0.82,0.36), metallic=0.85, roughness=0.3) | group("hoard", pivot=(0,0,0))
+loose = [cyl(0.04, 0.01, segs=8, z0=0) | rot(0, 0, 0) | move((R + 0.06 + 0.2*rand(i, 8))*cos(2*pi*rand(i, 9)), (R + 0.06 + 0.2*rand(i, 8))*sin(2*pi*rand(i, 9)), 0.002) for i in range(14)] | union() | mat("tr_coin", color=(1,0.82,0.36), metallic=0.85, roughness=0.3)
+# open chest at the front right, spilling coins
+_cb = box(0.34, 0.22, 0.2, z0=0) | bevel(vertical, 0.015) | cut(box(0.3, 0.18, 0.2, z0=0.04))
+_lid = [box(0.35, 0.04, 0.23), cyl(0.115, 0.35, segs=10, axis=x) | intersect(box(0.36, 0.24, 0.12, z0=0))] | union() | rot(-105, 0, 0) | move(0, 0.13, 0.32)
+chest = [_cb, _lid] | union() | rot(0, 0, -30) | move(0.42, -0.32, 0) | mat("tr_wood", color=(0.45,0.26,0.12))
+bands = [box(0.035, 0.225, 0.205, z0=0, at=(x, 0, 0)) for x in [-0.11, 0.11]] | union() | rot(0, 0, -30) | move(0.42, -0.32, 0) | mat("tr_iron", color=(0.3,0.3,0.32), metallic=0.7)
+fill = box(0.3, 0.18, 0.05, z0=0.17) | rot(0, 0, -30) | move(0.42, -0.32, 0) | mat("tr_gold", color=(0.95,0.72,0.25), metallic=0.8, roughness=0.35)
+spill = [cyl(0.04, 0.01, segs=8) | rot(25, 0, 30*i) | move(0.3 - 0.06*i, -0.47 + 0.02*i, 0.01 + 0.012*i) for i in range(5)] | union() | mat("tr_coin", color=(1,0.82,0.36), metallic=0.85, roughness=0.3)
+# gold bars, stacked 3-2-1 at the back left
+def bar(x, z) = extrude2d([(-0.045,0),(0.045,0),(0.034,0.042),(-0.034,0.042)], -0.1, 0.1) | rot(90, 0, 0) | rot(0, 0, 90) | move(x, 0, z)
+gold_bars = [bar(-0.05, 0), bar(0.05, 0), bar(0, 0.042)] | union() | rot(0, 0, 35) | move(-0.5, 0.3, 0) | mat("tr_bar", color=(0.98,0.78,0.3), metallic=0.9, roughness=0.25)
+gold_bars2 = [bar(-0.05, 0), bar(0.05, 0)] | union() | rot(0, 0, 125) | move(-0.38, 0.5, 0) | mat("tr_bar", color=(0.98,0.78,0.3), metallic=0.9, roughness=0.25)
+goblet = revolve([(0.05,0),(0.05,0.01),(0.012,0.03),(0.012,0.09),(0.05,0.12),(0.055,0.17),(0.045,0.17),(0,0.13)], segs=10) | move(-0.5, -0.22, 0) | mat("tr_bar", color=(0.98,0.78,0.3), metallic=0.9, roughness=0.25)
+ruby = icosphere(0.022, subdiv=0) | move(-0.5, -0.27, 0.1) | mat("tr_ruby", color=(0.85,0.1,0.12), emissive=(0.5,0.02,0.04))
+pillar = revolve([(0.14,0),(0.14,0.06),(0.09,0.1),(0.07,0.75),(0.11,0.8),(0.11,0.85),(0,0.85)], segs=8) | flat() | mat("tr_gold", color=(0.95,0.72,0.25), metallic=0.8, roughness=0.35) | group("grand")
+gem = revolve([(0,0.92),(0.09,1.05),(0,1.18)], segs=4) | mat("tr_ember", color=(1,0.4,0.12), emissive=(1,0.35,0.05)) | group("grand/spin", pivot=(0,0,1.05))

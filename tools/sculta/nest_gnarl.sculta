@@ -1,0 +1,7 @@
+# Gnarl's nest: a ring of rough boulders around a lumpy hide bed, with gnawed bones. One tile, front faces -y.
+boulders = [icosphere(0.085 + 0.025*rand(i, 1), subdiv=0) | scale(1.15, 1, 0.8) | rot(40*i, 25*i, 70*i) | move(0.36*cos(2*pi*i/10 + 0.3), 0.36*sin(2*pi*i/10 + 0.3), 0.04) | flat() for i in range(10)] | union() | mat("ng_rock", color=(0.4,0.37,0.34), roughness=1)
+bed = icosphere(1, subdiv=1) | scale(0.27, 0.23, 0.06) | move(0, 0, 0.03) | flat() | mat("ng_hide", color=(0.45,0.33,0.2), roughness=1)
+fur = [icosphere(1, subdiv=0) | scale(0.1, 0.08, 0.035) | rot(0, 0, 50*i) | move(0.12*cos(2.4*i), 0.1*sin(2.4*i), 0.07) | flat() for i in range(4)] | union() | mat("ng_fur", color=(0.6,0.48,0.32), roughness=1)
+bones = [cyl(0.014, 0.16, segs=5, axis=x) | rot(0, 0, 30 + 55*i) | move(-0.14 + 0.07*i, -0.26, 0.015) for i in range(3)] | union() | mat("ng_bone", color=(0.9,0.87,0.8))
+def ang(i) = (30 + 55*i)*pi/180
+knobs = [sphere(0.024, segs=6, rings=4, at=(-0.14 + 0.07*(j // 2) + 0.075*cos(ang(j // 2))*(2*(j % 2) - 1), -0.26 + 0.075*sin(ang(j // 2))*(2*(j % 2) - 1), 0.018)) for j in range(6)] | union() | mat("ng_bone", color=(0.9,0.87,0.8))

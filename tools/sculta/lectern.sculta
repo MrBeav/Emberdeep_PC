@@ -1,0 +1,5 @@
+# Library reading lectern (instanced, scaled to 0.24 x 0.42 x 0.18). The game lays a book on top.
+foot = box(0.24, 0.18, 0.04, z0=0) | bevel(vertical, 0.015) | mat("lec_dark", color=(0.27,0.17,0.1))
+post = box(0.07, 0.07, 0.34, z0=0.04) | bevel(vertical, 0.012) | mat("lec_wood", color=(0.36,0.24,0.15))
+top = box(0.24, 0.18, 0.03) | rot(-15,0,0) | move(0,0,0.395) | mat("lec_wood", color=(0.36,0.24,0.15))
+lip = box(0.24, 0.02, 0.03, at=(0,-0.09,0.39)) | mat("lec_dark", color=(0.27,0.17,0.1))

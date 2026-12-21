@@ -1,0 +1,9 @@
+# Training wall prop: a rough timber rack holding mismatched practice weapons - a sword, an axe, a spear, a club and a round shield (front faces -y).
+smooth(55)
+frame = [tube([(-0.36, 0.02, 0), (-0.355, 0.03, 0.62)], r=0.022), tube([(0.36, 0.02, 0), (0.365, 0.01, 0.62)], r=0.022), tube([(-0.4, 0.02, 0.58), (0, 0.02, 0.57), (0.4, 0.02, 0.59)], r=0.02), tube([(-0.38, -0.02, 0.12), (0.38, -0.02, 0.13)], r=0.018)] | union() | mat("wr_wood", color=(0.38,0.25,0.14))
+sword = [box(0.035, 0.012, 0.5, z0=0.1), box(0.13, 0.025, 0.025, z0=0.6), cyl(0.014, 0.1, segs=6, z0=0.62), sphere(0.022, segs=6, rings=4) | move(0, 0, 0.73)] | union() | rot(0, -7, 0) | move(-0.26, -0.03, 0) | mat("wr_steel", color=(0.7,0.72,0.75), metallic=0.8)
+axe_h = cyl(0.016, 0.62, segs=6, z0=0.08) | rot(0, 6, 0) | move(-0.08, -0.03, 0) | mat("wr_haft", color=(0.5,0.36,0.2))
+axe_b = extrude2d([(0, 0), (0.12, -0.06), (0.14, 0.04), (0.12, 0.13), (0, 0.07)], -0.008, 0.008) | rot(90, 0, 0) | move(-0.04, -0.03, 0.56) | mat("wr_steel", color=(0.7,0.72,0.75), metallic=0.8)
+spear = [cyl(0.013, 0.86, segs=6, z0=0.04), cone(0.03, 0, 0.12, segs=6, z0=0.9)] | union() | rot(0, -4, 0) | move(0.1, -0.03, 0) | mat("wr_spear", color=(0.55,0.4,0.24))
+club = cone(0.02, 0.05, 0.5, segs=8, z0=0.06) | rot(0, 9, 0) | move(0.22, -0.035, 0) | mat("wr_club", color=(0.45,0.3,0.17))
+shield = [cyl(0.13, 0.025, segs=14, axis=y), cyl(0.04, 0.035, segs=10, axis=y)] | union() | rot(0, 0, 0) | rot(-8, 0, 0) | move(0.3, -0.08, 0.17) | mat("wr_shield", color=(0.55,0.2,0.16))

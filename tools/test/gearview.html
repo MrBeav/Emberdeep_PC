@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><body style="margin:0;background:#222"><script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+/* tools/test/gearview.html?f=props/hero_gear.glb : each mesh of a gear file, front (x right, y up) and side (z right), with the origin marked */
+var f = new URLSearchParams(location.search).get('f') || 'props/hero_gear.glb';
+var R = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); R.setSize(1600, 400); document.body.appendChild(R.domElement);
+new THREE.GLTFLoader().load('../../assets/models/' + f, function (g) {
+  var L = []; g.scene.traverse(function (o) { if (o.isMesh) L.push(o); });
+  R.setScissorTest(true); var w = 1600 / L.length;
+  L.forEach(function (o, i) {
+    [0, 1].forEach(function (side) {
+      var s = new THREE.Scene(); s.add(new THREE.AmbientLight(0xffffff, 0.7)); var dl = new THREE.DirectionalLight(0xffffff, 0.6); dl.position.set(1, 2, 3); s.add(dl);
+      var m = o.clone(); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1); s.add(m);
+      s.add(new THREE.AxesHelper(0.4));
+      var c = new THREE.OrthographicCamera(-1.1, 1.1, 1.1, -1.1, 0.01, 10); if (side) c.position.set(3, 0, 0); else c.position.set(0, 0, 3); c.lookAt(0, 0, 0);
+      R.setViewport(i * w, side ? 0 : 200, w, 200); R.setScissor(i * w, side ? 0 : 200, w, 200); c.left = -1.1 * w / 200; c.right = 1.1 * w / 200; c.updateProjectionMatrix(); R.render(s, c);
+    });
+  });
+  document.title = 'done ' + L.map(function (o) { return o.name; }).join(',');
+});
+</script></body></html>
