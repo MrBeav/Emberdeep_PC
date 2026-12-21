@@ -4,7 +4,7 @@ The PC edition of [Emberdeep](https://github.com/MrBeav/Emberdeep), a 3D dungeon
 
 This edition is made for a desktop PC with a proper graphics card, played with mouse and keyboard in Chrome, Edge or Firefox. It runs on current Three.js (r187) and draws every frame through an HDR pipeline with physically based materials, soft shadows from the key light, the fire and the torches, ambient occlusion, light haze round every flame, bloom, a colour grade and MSAA plus SMAA. The phone version stays in the original repo.
 
-**Play:** serve the folder (see [Tech](#tech)), or use this repo's GitHub Pages link once Pages is turned on.
+**Play:** https://mrbeav.github.io/Emberdeep_PC/ once GitHub Pages is turned on for this repo (Settings > Pages > Deploy from branch > main), or serve the folder yourself (see [Tech](#tech)).
 
 ## Contents
 - [The twist: ember and lanterns](#the-twist-ember-and-lanterns)
