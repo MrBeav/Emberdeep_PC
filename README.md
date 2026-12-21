@@ -1,8 +1,10 @@
-# Emberdeep (Dungeon Dominion 3D)
+# Emberdeep PC
 
-A 3D dungeon-building and management game for the browser. You are a dungeon keeper: dig out the rock, claim it with ember, build rooms, attract creatures and fight off the heroes who come to put your fire out. Everything in it is original: the creatures, heroes, names and art. It plays with mouse and keyboard or touch, and runs on Android phones in Chrome.
+The PC edition of [Emberdeep](https://github.com/MrBeav/Emberdeep), a 3D dungeon-building and management game for the browser. You are a dungeon keeper: dig out the rock, claim it with ember, build rooms, attract creatures and fight off the heroes who come to put your fire out. Everything in it is original: the creatures, heroes, names and art.
 
-**Play:** https://mrbeav.github.io/Emberdeep/.
+This edition is made for a desktop PC with a proper graphics card, played with mouse and keyboard in Chrome, Edge or Firefox. It runs on current Three.js (r187) and draws every frame through an HDR pipeline with physically based materials, soft shadows from the key light, the fire and the torches, ambient occlusion, light haze round every flame, bloom, a colour grade and MSAA plus SMAA. The phone version stays in the original repo.
+
+**Play:** serve the folder (see [Tech](#tech)), or use this repo's GitHub Pages link once Pages is turned on.
 
 ## Contents
 - [The twist: ember and lanterns](#the-twist-ember-and-lanterns)
@@ -177,7 +179,23 @@ Play with a friend, each on your own device. There's nothing to install and no a
 - **Creature viewer:** spin and zoom every creature and hero model and play each of its animations, including their special moves.
 
 ## Options
-Volume, music and sound effects; graphics quality (Low, Medium, High, Ultra); creature models (New or Classic); hero models (New or KayKit); particles (Full or Reduced); control hints; and starting speed (x1, x2, x3). The game also shows your campaign progress.
+Volume, music and sound effects; creature models (New or Classic); hero models (New or KayKit); particles (Full or Reduced); control hints; and starting speed (x1, x2, x3). The game also shows your campaign progress.
+
+**Graphics** has a preset and every setting on its own. Changing one setting makes the preset Custom.
+
+| Setting | Choices | High | Ultra | Max (default) |
+| --- | --- | --- | --- | --- |
+| Resolution | 75%, 100%, Native, Supersample (1.5x native) | 100% | Native | Native |
+| Anti-aliasing | Off, MSAA 4x, 4x + SMAA, 8x + SMAA | MSAA 4x | 4x + SMAA | 8x + SMAA |
+| Shadows | Off, Key light, + Fire, + Torches | Key light | + Fire | + Torches |
+| Shadow detail | High (2048), Ultra (4096), Max (8192) | High | Ultra | Ultra |
+| Ambient occlusion | Off, On, High | On | On | High |
+| Bloom | Off, Soft, Strong | Soft | Soft | Strong |
+| Light haze | Off, On | Off | On | On |
+| Surface relief | Off, On | On | On | On |
+| Colour grade | Off, On | On | On | On |
+
+**Frame rate** shows frames per second, draw calls and triangles in the top-left corner. If the game runs slowly, try Ultra or High, or lower Shadows and Resolution first: they cost the most.
 
 ## Controls
 | Mouse and keyboard | Touch |
@@ -194,11 +212,11 @@ Volume, music and sound effects; graphics quality (Low, Medium, High, Ultra); cr
 The game autosaves every 15 seconds and when you leave the page. **Continue** on the main menu picks it up. There are also 3 manual save slots (Save game and Load game in the pause menu, Load game on the main menu). Online games save separately (see [Multiplayer](#multiplayer)).
 
 ## Tech
-`index.html` plus models in `assets/models/`. Uses [Three.js r128](https://threejs.org/) and its GLTFLoader from a CDN, and PeerJS 1.5.4 for multiplayer, loaded only when you open Multiplayer. There is no build step. If the models can't load, the game falls back to its built-in shapes. Sound effects and music are synthesised in the browser.
+`index.html`, `engine.js` and `game.js`, plus models in `assets/models/`. Uses [Three.js r187](https://threejs.org/) (MIT), included in `lib/three/` so nothing comes from a CDN, and PeerJS 1.5.4 for multiplayer, loaded only when you open Multiplayer. There is no build step. If the models can't load, the game falls back to its built-in shapes. Sound effects and music are synthesised in the browser.
 
 **Play locally:** model files can't load from `file://`, so serve the folder instead, for example with `python3 -m http.server`, then open `http://localhost:8000`.
 
-**Smoke test:** with the server running on port 8765, run `node tools/test/smoke.js`.
+**Smoke test:** with the server running on port 8765, run `node tools/test/smoke.js`. On a machine without a graphics card, add `?hold` to the page (`GAME_URL="http://127.0.0.1:8765/index.html?hold"`), which stops drawing so the software renderer doesn't stall the test.
 
 ## Credits
 - The creature and hero models in `assets/models/creatures/` and `heroes/` are original, made for Emberdeep.

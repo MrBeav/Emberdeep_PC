@@ -54,6 +54,24 @@ let lp = T.ShaderChunk.lights_pars_begin;
 LU.forEach(([a, b]) => { if (lp.indexOf(a) < 0) console.warn("Emberdeep PC: light unit patch missing: " + a); lp = lp.replace(a, b); });
 T.ShaderChunk.lights_pars_begin = lp;
 
+/* PC: every material the game asks for as Lambert is a physically based MeshStandardMaterial
+   (per-pixel light, specular, and room for normal and roughness maps). Rough and non-metal by
+   default, so matte surfaces read as they did; game.js gives chosen surfaces gloss, metal and relief. */
+class PCLitMaterial extends T.MeshStandardMaterial {
+  constructor(p) {
+    super();
+    this.roughness = 0.92; this.metalness = 0;
+    this.isPCLit = true;
+    if (p) {
+      const q = Object.assign({}, p);
+      delete q.combine; delete q.reflectivity; delete q.refractionRatio; delete q.skinning; delete q.morphTargets;
+      this.setValues(q);
+    }
+  }
+}
+THREE.MeshLambertMaterial = PCLitMaterial;
+THREE.MeshLambertMaterialOrig = T.MeshLambertMaterial;
+
 window.THREE = THREE;
 const s = document.createElement("script");
 s.src = "game.js?v=" + (window.ED_BUILD || "1");

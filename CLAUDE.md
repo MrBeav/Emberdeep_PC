@@ -3,12 +3,21 @@
 These notes hand the project over from a long claude.ai chat, so a new session can pick it up without that history. Read them before changing anything.
 
 ## The project
+- **This is Emberdeep PC** (repo `Emberdeep_PC`), a fork of Emberdeep (https://github.com/MrBeav/Emberdeep) made in December 2026 for playing on a **Windows/desktop PC with a real GPU**, with graphics pushed as far as they go. The phone version lives on in the original repo; this one does not need to run on phones or tablets.
 - Emberdeep is an original 3D dungeon-management game in the spirit of Dungeon Keeper 1 and 2. You dig, claim tiles, build rooms, attract creatures and fight raiding heroes.
-- It runs in the browser: `index.html` (one file, about 5,600 lines, no build step) plus models in `assets/models/`.
-- It uses Three.js **r128** UMD from cdnjs. GLTFLoader and SkeletonUtils come from jsdelivr `three@0.128.0`.
-- Play link (GitHub Pages): https://mrbeav.github.io/Emberdeep/
-- Repo: https://github.com/MrBeav/Emberdeep. The old addresses (`castone1990-hue/Emberdeep`, and before that `dungeon-dominion-3d`) redirect.
-- The owner plays on an **Android phone in Chrome**, and only uses the repo and the Pages link. Everything must work with touch as well as mouse and keyboard.
+- It runs in the browser with no build step:
+  - `index.html`: the page, its CSS and the import map.
+  - `engine.js` (an ES module): loads **Three.js r187** from `lib/three/` (vendored, MIT, no CDN), puts it on the global `THREE` under the names the game was written against (`THREE.GLTFLoader`, `THREE.SkeletonUtils`, `THREE.EffectComposer`, `THREE.GTAOPass`, ...), applies the compatibility patches below, then loads `game.js`.
+  - `game.js`: the whole game (the old inline script, still one IIFE).
+  - models in `assets/models/`.
+- Why r187 and not the newest: r188 removed the WebGL `GTAOPass`/`SSAOPass` (ambient occlusion moved to the WebGPU renderer, which can't run the game's GLSL `onBeforeCompile` and `ShaderMaterial` code).
+- **r128 compatibility in `engine.js`** (the game's colours, textures and lights were tuned on r128; keep these or everything shifts):
+  - `ColorManagement.enabled = false`, and `game.js` sets `renderer.outputColorSpace = LinearSRGBColorSpace`.
+  - `texture.encoding` is mapped onto `colorSpace` (`THREE.LinearEncoding`/`sRGBEncoding` exist again), so the game's `.encoding = THREE.LinearEncoding` lines still work.
+  - `lights_pars_begin` is patched: r128 point/spot falloff (`pow(1 - d / range, decay)`) and r128 light units (every light times PI).
+  - `THREE.MeshLambertMaterial` is a `MeshStandardMaterial` subclass (`PCLitMaterial`, `isPCLit`, roughness 0.92, metalness 0), so every lit surface is physically based. The real Lambert is `THREE.MeshLambertMaterialOrig`.
+  - r128 API changes fixed in `game.js`: `boneTransform` is now `getVertexPosition` + `applyBoneTransform`; `WebGLMultisampleRenderTarget` is a `WebGLRenderTarget` with `samples`; no `skinning: true`.
+- Serve it over http (models can't load from `file://`): `python -m http.server` in the repo, then http://localhost:8000. Or GitHub Pages.
 
 ## Rules the owner has set
 - **Everything is original or CC0.** Don't use Dungeon Keeper names, assets or wording. These renames were made for copyright reasons and must stay:
@@ -17,14 +26,14 @@ These notes hand the project over from a long claude.ai chat, so a new session c
   - Hatchery is **Feastery**
   - Lair is **Den**
 - Some code identifiers still use the old names (`heart`, `lair`, `hatchery`, `R_LAIR`, `R_HATCH`, icon keys). That's intended. Don't regex-rename them, because that broke the game before.
-- **Keep it light for the phone.** A sculpted Scuttler mesh (about 28k triangles, 430 KB) crashed the owner's phone and was reverted. Keep each creature to a few thousand triangles and a few draw calls.
+- **PC first.** The owner plays this version on a PC, so models, textures and effects can be heavier than in the phone game. Still keep per-frame CPU work sensible: the game is one JS thread.
 - **Sound:**
   - The coin sound is removed completely (`case "coin": break;` in `snd`).
   - Digging and rock-break sounds are kept quiet.
   - Room ambience and creature voices only play when zoomed right in (`cam.dist <= ZOOM_SND`).
 - **The interface (UI) overhaul has started** (December 2026), in phases. See "UI overhaul" below.
 - **Unused model files stay** on disk. The owner said to leave them.
-- Commit and push finished work to `main`, because the owner tests from the Pages link. Commit messages end with a `Co-Authored-By: Claude` line.
+- Commit and push finished work to `main` of `MrBeav/Emberdeep_PC`. Commit messages end with a `Co-Authored-By: Claude` line.
 
 ## How the code is laid out (search for these names)
 - **Data tables:**
@@ -177,15 +186,22 @@ These notes hand the project over from a long claude.ai chat, so a new session c
 - `node tools/test/rooms.js outdir [dist]` tours the Showcase and screenshots every room (`__ed.rooms()` lists them).
 - `node tools/test/props.js outdir` screenshots every one of them in a real game, including bridges on Waterways and Lava fields.
 
-## Graphics: Ultra
-- Options > Graphics has Low, Medium, High (the default) and **Ultra**. Ultra is opt-in, and the other three are unchanged.
-- Ultra (`GFX`, `setUltra`, `gfxScan` and `gfxRender`, next to `applyOpts`):
-  - Per-pixel lighting: while Ultra is on, `THREE.ShaderLib.lambert` is swapped for the Phong shader, so every Lambert material lights per pixel. Materials only rebuild when flagged, so `gfxScan` flags each one once per mode change, and runs every second to catch new ones.
-  - Soft shadows from `sun`, with the shadow box following the camera.
-  - Bloom (`UnrealBloomPass`) and 4x MSAA through an `EffectComposer`. These scripts are only downloaded the first time Ultra is picked.
-- No tone mapping: ACES washed the ember orange out to beige.
-- Lights are drawn weaker on Ultra (`ULTRA_LIGHTS`, scaled only around the render in `gfxRender`, so the game's own values are untouched): per-pixel lighting puts a light's full strength on the floor right under it, while High only lights tile corners, so the owner saw the hero fortress's pale floor burn to white round the Sun Altar on their tablet. The altar's light is drawn at 0.3, the gate's at 0.55, the fire, portal and centerpiece lights at 0.7, torches at 0.8. The bloom threshold is 0.9 (it was 0.8, which pale floors reach).
-- `__ed.gfx("ultra")` switches modes and returns draw-call and triangle counts.
+## Graphics (PC)
+- Options > Graphics: **Preset** (High, Ultra, Max; Max is the default) and the single settings below it. Changing any single setting makes the preset Custom. Stored in `opts.pcp` and `opts.pc`; the presets are `PC_PRESETS`.
+  - Resolution (`res`): 75%, 100%, Native (device pixel ratio) or Supersample (1.5x native, up to 3x).
+  - Anti-aliasing (`aa`): Off, MSAA 4x, 4x + SMAA, 8x + SMAA.
+  - Shadows (`shadows`): Off, Key light (`sun`, follows the camera), + Fire (the fire's light casts point shadows), + Torches (the 3 nearest torch lights too). Shadow detail (`shadowRes`): 2048, 4096 or 8192 for the key light; point lights use 1024 from 4096 up, else 512.
+  - Ambient occlusion (`ao`): Off, On, High. Bloom: Off, Soft, Strong. Light haze, Surface relief and Colour grade: Off or On. Frame rate (`opts.fps`) shows fps, draw calls and triangles.
+- The pipeline (`buildComposer`, `gfxRender`, next to `applyOpts`; it rebuilds only when `pcKey()` changes):
+  - `gfxRender` draws the scene into its own half-float target (`GFX.sceneRT`, MSAA, with a `DepthTexture`); the composer starts with a copy of it (`P.scene`). The composer's two targets have no depth on purpose: with an odd number of passes they swap every frame, and a pass once drew into the target holding the depth it was reading (a WebGL feedback loop with anti-aliasing off).
+  - `GTAOPass` reads that depth (`setGBuffer(depth)` with no normal texture, so normals come from depth and warped walls match). `ShaderPass` clones its uniforms, so the scene texture, depth and `fxU.uT` clock are attached after each pass is made.
+  - Light haze (`HAZE_SHADER`): single scattering in the air round the nearest 14 point lights (`pcHazeTick`, closed-form integral along each view ray up to the depth, with a slow dust noise). `density` is 0.011.
+  - `UnrealBloomPass`, then the grade (`GRADE_SHADER`): a soft per-channel shoulder from 0.78 (per channel like the old clamp, so stacked fire still runs hot towards yellow-white; a hue-keeping shoulder made the fire flat orange), saturation 1.08, a warm lift in the deepest shadows, vignette and fine grain. No tone mapping operator: ACES washed the ember orange out to beige on the phone game.
+  - SMAA last.
+- Shadows (`pcApplyShadows`, `pcShadowTick`): the key light's box follows the camera. Point shadows use `shadow.autoUpdate = false` and are redrawn round-robin, one cube map a frame (a torch light that moved to another flame is redrawn at once). The fire's own stand and crystal, the torch brackets and solid rock tops don't cast (`userData.noCast` in `gfxScan`), because a light inside them only threw a star of hard shadows. Warped walls cast with warped depth materials (`warpDepthMat`, `slabDepthMat` and the distance versions), and `addWarp` also warps `worldpos_vertex`, so shadows land where the walls are drawn.
+- Surfaces (`pcApplySurfaces`): `reliefOf(texture, strength)` makes a normal map from a texture's own brightness (blurred a little, wraps at the edges); `pcSurfaces()` lists the dungeon materials with their relief strength, roughness and metalness (rock, walls, fortified stone, floors, every room floor). Gold and gems are metal with `pcEnv()`, a small warm cave environment made with `PMREMGenerator` (only on those materials, so nothing else gets brighter). Every texture gets the GPU's full anisotropic filtering.
+- Per-pixel light puts a light's full strength right under it, so the Sun Altar's and the hero gate's lights are drawn at 0.45 and 0.75 (`PC_LIGHTS`) round the render only.
+- Testing without a GPU: `index.html?hold` stops drawing until `__ed.draw(n)` renders n frames; `__ed.gfx(preset, {setting: value})` switches settings and returns passes, draw calls and triangles. Software rendering (SwiftShader) is far too slow for the live loop at Max, so take stills with the loop held.
 
 ## Effects
 - Portals (`makePortal`, `portalFx` and `rportalFx`, with `portalG` and `rportalG` kept as the groups) are built from:
@@ -274,9 +290,9 @@ These notes hand the project over from a long claude.ai chat, so a new session c
 
 ## Testing
 - Serve the repo with `python3 -m http.server 8765`, then:
-  - `node tools/test/smoke.js`: plays a skirmish with every creature, saves `smoke.png`, and exits 1 if there are page errors.
+  - `node tools/test/smoke.js`: plays a skirmish with every creature, saves `smoke.png`, and exits 1 if there are page errors. Without a GPU, run it as `GAME_URL="http://127.0.0.1:8765/index.html?hold" node tools/test/smoke.js`.
   - `node tools/test/sheet.js scuttler,gnarl outdir`: four-view renders of creatures, with triangle and draw counts.
-- Both need Playwright with Chromium. Set `THREE_DIR` to a local three.js r128 checkout if the machine can't reach the CDN.
+- Both need Playwright with Chromium. Three.js is vendored in `lib/three`, so no CDN is needed (`THREE_DIR` is no longer used).
 - Run the smoke test before every push.
 
 ## UI overhaul

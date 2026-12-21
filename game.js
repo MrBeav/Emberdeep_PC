@@ -1074,6 +1074,7 @@ function wallWarp(x, y, z) {
 }
 var WARP_GLSL = "vec2 wallWarp(vec3 p){ float yy = p.y * 2.3; return vec2(sin(p.z*3.1+yy)*0.5 + sin(p.z*7.3+p.x*1.7+yy*1.3)*0.3 + sin(p.z*1.3-p.x*0.7)*0.4, sin(p.x*2.9+yy*0.8)*0.5 + sin(p.x*6.7-p.z*1.9+yy)*0.3 + sin(p.x*1.1+p.z*0.9)*0.4) * " + WARP_AMP.toFixed(3) + "; }\n";
 function addWarp(mat, slab) {
+  mat.userData.warp = slab ? 2 : 1;
   mat.customProgramCacheKey = function () { return (slab ? "slab-" : mat.userData.wuv ? "warpw-" : "warp-") + mat.type; };
   mat.onBeforeCompile = function (sh) {
     sh.vertexShader = WARP_GLSL + (slab ? "varying vec3 vWp;\n" : "") + sh.vertexShader.replace("#include <project_vertex>",
@@ -1081,7 +1082,10 @@ function addWarp(mat, slab) {
       (slab ? "vWp = wpos.xyz;\n#ifdef USE_UV\nvUv = abs(normal.y) > 0.5 ? wpos.xz * 0.3 : vec2(wpos.x + wpos.z, wpos.y * 1.3) * 0.3;\n#endif\n" : "") +
       /* world-space UVs (userData.wuv = repeats per tile), so a texture runs on seamlessly from one wall face to the next */
       (!slab && mat.userData.wuv ? "#ifdef USE_UV\nvUv = abs(normal.y) > 0.5 ? wpos.xz * " + mat.userData.wuv.toFixed(3) + " : vec2(wpos.x + wpos.z, wpos.y) * " + mat.userData.wuv.toFixed(3) + ";\n#endif\n" : "") +
-      "vec4 mvPosition = viewMatrix * wpos;\ngl_Position = projectionMatrix * mvPosition;");
+      "vec4 mvPosition = viewMatrix * wpos;\ngl_Position = projectionMatrix * mvPosition;")
+      /* PC: shadows, AO and reflections use the warped position too, so a wall's shadow and its
+         shading line up with the wall that is drawn */
+      .replace("#include <worldpos_vertex>", "#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = wpos;\n#endif");
     if (slab) sh.uniforms.fogT = { value: fogTex };
     if (slab) sh.fragmentShader = "varying vec3 vWp;\nuniform sampler2D fogT;\n" + sh.fragmentShader.replace("#include <map_fragment>",
       "#include <map_fragment>\ndiffuseColor.rgb *= texture2D(fogT, vWp.xz / vec2(" + W + ".0, " + H + ".0)).r;\nfloat lf = sin(vWp.x * 0.37 + sin(vWp.z * 0.23) * 2.0) * sin(vWp.z * 0.41 + sin(vWp.x * 0.19) * 2.0) + 0.5 * sin(vWp.x * 1.1 - vWp.z * 0.9);\ndiffuseColor.rgb *= 0.9 + 0.1 * lf;");
@@ -5599,7 +5603,7 @@ function focusOn(x, z) { if (!isFinite(x) || !isFinite(z)) return; cam.tx = x; c
 function resize() {
   vw = Math.max(1, cv.clientWidth); vh = Math.max(1, cv.clientHeight); aspect = vw / vh;
   renderer.setSize(vw, vh, false); camera.aspect = aspect; camera.updateProjectionMatrix();
-  if (GFX.composer) { GFX.composer.setPixelRatio(renderer.getPixelRatio()); GFX.composer.setSize(vw, vh); }
+  if (GFX.composer) { var pr0 = renderer.getPixelRatio(); GFX.composer.setPixelRatio(pr0); GFX.composer.setSize(vw, vh); GFX.sceneRT.setSize(Math.max(1, Math.round(vw * pr0)), Math.max(1, Math.round(vh * pr0))); }
   if (VW) { VW.cam.aspect = aspect; VW.cam.updateProjectionMatrix(); }
   if (typeof pcLayout === "function") pcLayout();
 }
@@ -6682,89 +6686,288 @@ var opts = Object.assign({ creatures: "sculpted", heroes: "sculpted", quality: "
 opts.sk = Object.assign({ diff: "normal", gold: "normal", map: "normal", win: "altar", seed: "" }, opts.sk || {});
 function saveOpts() { writeJSON(OPT_KEY, opts); }
 function applyOpts() {
-  var dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(opts.quality === "low" ? 1 : Math.min(dpr, opts.quality === "ultra" ? 2 : opts.quality === "high" ? 1.75 : 1.3));
-  setUltra(opts.quality === "ultra");
+  if (typeof pcApply === "function") pcApply();
   resize();
   reduceMotion = sysReduce || opts.particles === "low";
   hintEl.hidden = !opts.hints;
 }
 /* =========================================================
-   Ultra graphics (opt-in, Options > Graphics > Ultra). Low, Medium and High are unchanged.
-   Ultra adds per-pixel lighting (every Lambert material draws with the Phong shader, so
-   torches light the floor smoothly instead of per tile corner), soft shadows from the key
-   light, bloom and 4x MSAA. No tone mapping: ACES washed the ember orange out to beige. The post-processing scripts are only
-   downloaded the first time Ultra is turned on. It is heavier: aimed at PCs and strong phones.
+   PC graphics (Emberdeep PC). Every frame goes through one HDR pipeline:
+     scene (half-float, MSAA, depth texture)
+     -> ambient occlusion (GTAO from the scene's own depth, so warped walls match)
+     -> light haze (single scattering round the fire, torches, portal and other lights)
+     -> bloom -> colour grade (soft highlight shoulder that keeps the ember orange, vignette, grain)
+     -> SMAA.
+   Shadows: the key light always follows the camera; the fire and the nearest torches can cast
+   point shadows, updated round-robin so the cost stays at about one cube map a frame.
+   Surfaces: all "Lambert" materials are MeshStandardMaterial (engine.js). Dungeon surfaces get
+   normal maps made from their own textures (relief), metals get a warm environment to reflect.
+   Presets: High, Ultra, Max (default) or Custom (any single setting changed).
    ========================================================= */
-var GFX = { ultra: false, composer: null, bloom: null, loading: false, stamp: 1, scanT: 0 };
-var LAMBERT_SRC = { v: THREE.ShaderLib.lambert.vertexShader, f: THREE.ShaderLib.lambert.fragmentShader, u: THREE.ShaderLib.lambert.uniforms };
-var PHONG_U = THREE.UniformsUtils.clone(THREE.ShaderLib.phong.uniforms);
-PHONG_U.specular.value.setHex(0x14100c); PHONG_U.shininess.value = 22;
-var POST_JS = ["shaders/CopyShader.js", "shaders/LuminosityHighPassShader.js", "postprocessing/EffectComposer.js", "postprocessing/RenderPass.js", "postprocessing/ShaderPass.js", "postprocessing/UnrealBloomPass.js"];
-function loadScripts(list, done) {
-  var i = 0;
-  (function next() {
-    if (i >= list.length) return done(true);
-    var el = document.createElement("script"); el.src = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/" + list[i++];
-    el.onload = next; el.onerror = function () { done(false); }; document.head.appendChild(el);
-  })();
+var PC_PRESETS = {
+  high: { res: "1", aa: "msaa4", shadows: "sun", shadowRes: "2048", ao: "on", bloom: "soft", haze: "off", relief: "on", grade: "on" },
+  ultra: { res: "native", aa: "msaa4s", shadows: "fire", shadowRes: "4096", ao: "on", bloom: "soft", haze: "on", relief: "on", grade: "on" },
+  max: { res: "native", aa: "msaa8s", shadows: "torches", shadowRes: "4096", ao: "high", bloom: "strong", haze: "on", relief: "on", grade: "on" }
+};
+if (!opts.pcp || (opts.pcp !== "custom" && !PC_PRESETS[opts.pcp])) opts.pcp = "max";
+opts.pc = Object.assign({}, PC_PRESETS.max, opts.pcp === "custom" ? opts.pc || {} : PC_PRESETS[opts.pcp]);
+function pcRatio() { var d = window.devicePixelRatio || 1, r = opts.pc.res; return r === "0.75" ? 0.75 : r === "1" ? 1 : r === "ss" ? Math.min(3, d * 1.5) : Math.min(3, d); }
+var GFX = { composer: null, key: "", stamp: 1, scanT: 0, passes: {}, lights: [], rr: 0, env: null, shadowKey: "", fps: { t: 0, n: 0, v: 0 } };
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+/* ---- surfaces ---- */
+var MAX_ANISO = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+/* A normal map from a colour texture's own brightness (dark mortar and cracks read as recessed). */
+function reliefOf(tex, str) {
+  if (!tex || !tex.image) return null;
+  var ud = tex.userData; if (ud.relief !== undefined && ud.reliefStr === str) return ud.relief;
+  var img = tex.image, w0 = img.videoWidth || img.naturalWidth || img.width, h0 = img.videoHeight || img.naturalHeight || img.height;
+  if (!w0 || !h0) return null;
+  var k = Math.min(1, 1024 / Math.max(w0, h0)), w = Math.max(4, Math.round(w0 * k)), h = Math.max(4, Math.round(h0 * k));
+  var cvs = document.createElement("canvas"); cvs.width = w; cvs.height = h; var g = cvs.getContext("2d");
+  try { g.drawImage(img, 0, 0, w, h); var px = g.getImageData(0, 0, w, h); } catch (e) { ud.relief = null; return null; }
+  var d = px.data, hgt = new Float32Array(w * h), i, x, y;
+  for (i = 0; i < w * h; i++) hgt[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.55 + d[i * 4 + 2] * 0.15) / 255;
+  /* soften the height a little so pixel noise doesn't turn into glitter */
+  var hb = new Float32Array(w * h);
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    var s = 0; for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) s += hgt[((y + oy + h) % h) * w + (x + ox + w) % w] * (ox || oy ? (ox && oy ? 1 : 2) : 4);
+    hb[y * w + x] = s / 16;
+  }
+  var sc = str * Math.max(w, h) / 256;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    var hl = hb[y * w + (x - 1 + w) % w], hr = hb[y * w + (x + 1) % w], hu = hb[((y - 1 + h) % h) * w + x], hd = hb[((y + 1) % h) * w + x];
+    var nx = -(hr - hl) * sc, ny = -(hu - hd) * sc, nz = 1, l = Math.sqrt(nx * nx + ny * ny + 1);
+    i = (y * w + x) * 4; d[i] = (nx / l * 0.5 + 0.5) * 255; d[i + 1] = (ny / l * 0.5 + 0.5) * 255; d[i + 2] = (nz / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  g.putImageData(px, 0, 0);
+  var t = new THREE.CanvasTexture(cvs); t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.flipY = tex.flipY; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset);
+  t.colorSpace = THREE.NoColorSpace; t.anisotropy = MAX_ANISO;
+  ud.relief = t; ud.reliefStr = str; return t;
 }
-function buildComposer() {
-  if (GFX.loading || GFX.composer) return; GFX.loading = true;
-  (function (cb) { cb(true); })(function (ok) { /* PC: the post-processing passes come with engine.js */
-    GFX.loading = false;
-    if (!ok || !THREE.EffectComposer || !THREE.UnrealBloomPass) return; /* no bloom: Ultra still has lighting, tone mapping and shadows */
-    var rt = new THREE.WebGLRenderTarget(vw, vh, { type: THREE.HalfFloatType, samples: 4 });
-    var c = new THREE.EffectComposer(renderer, rt);
-    c.addPass(new THREE.RenderPass(scene, camera));
-    GFX.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(vw, vh), 0.5, 0.45, 0.9); /* threshold 0.9: pale floors (the hero fortress, the Temple) sit near 0.8 and glowed */
-    c.addPass(GFX.bloom);
-    GFX.composer = c; resize();
+/* the dungeon's own surfaces: [material, relief strength, roughness, metalness] */
+function pcSurfaces() {
+  var L = [[rockMat, 2.2, 0.95, 0], [rockWallMat, 1.6, 0.93, 0], [fortMat, 2.6, 0.86, 0], [brickMat, 2.4, 0.88, 0], [floorMat, 1.8, 0.7, 0], [bedMat, 1.5, 0.95, 0], [imRoomFloor.material, 1.6, 0.85, 0]];
+  for (var r in roomFloorMeshes) if (roomFloorMeshes[r] && roomFloorMeshes[r].material) L.push([roomFloorMeshes[r].material, r == R_TEMPLE ? 1.2 : 1.8, r == R_TEMPLE ? 0.45 : r == R_TREAS ? 0.6 : 0.82, 0]);
+  return L;
+}
+function pcEnv() { /* a warm, dark cave for metals to reflect: firelight low, a dim vault above */
+  if (GFX.env) return GFX.env;
+  var es = new THREE.Scene(), sg = new THREE.SphereGeometry(10, 32, 16);
+  es.add(new THREE.Mesh(sg, new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
+    vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
+    fragmentShader: "varying vec3 vP; void main(){ float y = normalize(vP).y; vec3 c = mix(vec3(0.32,0.12,0.04), vec3(0.05,0.04,0.035), smoothstep(-0.4, 0.5, y)); gl_FragColor = vec4(c, 1.); }" })));
+  [[3, -1, 4, 0xff8a3a, 1.3], [-5, 0.5, -2, 0xffb060, 0.8], [1, 6, -4, 0x9fb8ff, 0.5], [-2, -2, -5, 0xff6a20, 0.9]].forEach(function (b) {
+    var m = new THREE.Mesh(new THREE.SphereGeometry(b[4], 16, 8), new THREE.MeshBasicMaterial({ color: b[3] })); m.position.set(b[0], b[1], b[2]); es.add(m);
   });
+  var pm = new THREE.PMREMGenerator(renderer); GFX.env = pm.fromScene(es, 0.03).texture; pm.dispose();
+  return GFX.env;
 }
+function pcMetal(m, rough, metal, envI) {
+  if (!m || !m.isPCLit || m.userData.pcMetal) return; m.userData.pcMetal = 1;
+  m.metalness = metal; m.roughness = rough; m.envMap = pcEnv(); m.envMapIntensity = envI || 1; m.needsUpdate = true;
+}
+function pcApplySurfaces() {
+  var on = opts.pc.relief === "on";
+  pcSurfaces().forEach(function (q) {
+    var m = q[0]; if (!m || !m.isPCLit) return;
+    m.roughness = q[2]; m.metalness = q[3];
+    var want = on && m.map ? reliefOf(m.map, q[1]) : null;
+    if (m.normalMap !== want) { m.normalMap = want; m.normalScale = new THREE.Vector2(1, 1); m.needsUpdate = true; }
+  });
+  pcMetal(goldMat, 0.32, 1, 1.4); pcMetal(gemMat, 0.12, 0.1, 1.6);
+}
+
+/* ---- shadows ---- */
+var warpDepthMat = addWarp(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })), warpDistMat = addWarp(new THREE.MeshDistanceMaterial());
+var slabDepthMat = addWarp(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })), slabDistMat = addWarp(new THREE.MeshDistanceMaterial());
+function pcShadowLights() { var c = opts.pc.shadows; return { sun: c !== "off", fire: c === "fire" || c === "torches", torches: c === "torches" ? 3 : 0 }; }
+function pcApplyShadows() {
+  var c = opts.pc, s = pcShadowLights(), res = +c.shadowRes || 2048, key = c.shadows + res;
+  if (key === GFX.shadowKey) return; GFX.shadowKey = key;
+  renderer.shadowMap.enabled = s.sun;
+  function setL(l, on, size, near, far, bias, nb, rad) {
+    l.castShadow = on; if (!on) return;
+    l.shadow.mapSize.set(size, size); l.shadow.bias = bias; l.shadow.normalBias = nb; l.shadow.radius = rad;
+    l.shadow.camera.near = near; l.shadow.camera.far = far; l.shadow.camera.updateProjectionMatrix();
+    if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; }
+  }
+  setL(sun, s.sun, res, 1, 80, -0.0005, 0.03, 2.5);
+  sun.intensity = s.sun ? 0.5 : 0.3;
+  var ps = res >= 4096 ? 1024 : 512;
+  setL(heartLight, s.fire, ps, 0.15, 12, -0.004, 0.03, 3);
+  heartLight.shadow.autoUpdate = false;
+  torchPool.forEach(function (l, i) { setL(l, i < s.torches, ps, 0.1, 4.6, -0.006, 0.03, 3); l.shadow.autoUpdate = false; l.userData.sp = null; });
+}
+/* point shadows: one cube map a frame, round-robin over the fire and the shadowed torches; a torch
+   that moved to a new flame gets its map redrawn straight away */
+function pcShadowTick() {
+  if (!renderer.shadowMap.enabled) return;
+  var r = cam.dist * 0.9 + 6, sc = sun.shadow.camera;
+  sun.position.set(cam.tx - 10, 22, cam.tz + 9); sun.target.position.set(cam.tx, 0, cam.tz); sun.target.updateMatrixWorld();
+  if (sc.right !== r) { sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.updateProjectionMatrix(); }
+  var pl = [];
+  if (heartLight.castShadow) pl.push(heartLight);
+  torchPool.forEach(function (l) {
+    if (!l.castShadow) return;
+    var p = l.position, q = l.userData.sp;
+    if (!q || Math.abs(q.x - p.x) + Math.abs(q.y - p.y) + Math.abs(q.z - p.z) > 0.01) { l.shadow.needsUpdate = true; l.userData.sp = p.clone(); }
+    else pl.push(l);
+  });
+  if (pl.length) { var l = pl[GFX.rr++ % pl.length]; if (l.intensity > 0 || l === heartLight) l.shadow.needsUpdate = true; }
+}
+
+/* ---- post-processing shaders ---- */
+var HAZE_N = 14;
+var HAZE_SHADER = {
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() },
+    lPos: { value: [] }, lCol: { value: [] }, lN: { value: 0 }, density: { value: 0.03 }, uT: fxU.uT },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: [
+    "#define HN " + HAZE_N,
+    "uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform mat4 projInv; uniform mat4 camWorld; uniform vec3 camPos;",
+    "uniform vec3 lPos[HN]; uniform vec4 lCol[HN]; uniform int lN; uniform float density; uniform float uT; varying vec2 vUv;",
+    NOISE_GLSL,
+    "void main(){",
+    "  vec4 c = texture2D(tDiffuse, vUv); float d = texture2D(tDepth, vUv).x;",
+    "  vec4 vp = projInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vp.xyz /= vp.w;",
+    "  vec3 wp = (camWorld * vec4(vp.xyz, 1.0)).xyz; vec3 rd = wp - camPos; float L = length(rd); rd /= L; L = min(L, 70.0);",
+    "  vec3 acc = vec3(0.0);",
+    "  for (int i = 0; i < HN; i++) { if (i >= lN) break;",
+    "    vec3 q = lPos[i] - camPos; float b = dot(q, rd); float h = sqrt(max(dot(q, q) - b * b, 0.0)); h = max(h, 0.35);",
+    "    float I = (atan((L - b) / h) - atan(-b / h)) / h;",
+    "    float win = clamp(1.0 - h / lCol[i].w, 0.0, 1.0);",
+    "    vec3 mid = camPos + rd * clamp(b, 0.0, L);",
+    "    float dust = 0.7 + 0.6 * vn(mid.xz * 0.7 + vec2(uT * 0.12, mid.y * 1.3 - uT * 0.05));",
+    "    acc += lCol[i].rgb * I * win * win * win * dust; }",
+    "  c.rgb += acc * density;",
+    "  gl_FragColor = c; }"].join("\n")
+};
+var GRADE_SHADER = {
+  uniforms: { tDiffuse: { value: null }, uT: fxU.uT, aspect: { value: 1 }, vig: { value: 0.32 }, grain: { value: 0.014 }, sat: { value: 1.08 }, shoulder: { value: 0.78 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: [
+    "uniform sampler2D tDiffuse; uniform float uT; uniform float aspect; uniform float vig; uniform float grain; uniform float sat; uniform float shoulder; varying vec2 vUv;",
+    "float hsh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
+    "void main(){",
+    "  vec3 c = max(texture2D(tDiffuse, vUv).rgb, 0.0);",
+    /* per channel, like the old clamp, so stacked fire glows still run hot towards yellow-white, but roll off softly */
+    "  float k = 1.0 - shoulder; vec3 over = max(c - shoulder, 0.0); c = min(c, vec3(shoulder)) + k * (1.0 - exp(-over / k));",
+    "  float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, sat);",
+    "  c += pow(1.0 - clamp(l, 0.0, 1.0), 6.0) * vec3(0.010, 0.006, 0.004);",
+    "  vec2 q = vUv - 0.5; q.x *= aspect; c *= mix(1.0 - vig, 1.0, smoothstep(0.95, 0.28, length(q)));",
+    "  c += (hsh(vUv * 1931.0 + fract(uT * 7.13)) - 0.5) * grain;",
+    "  gl_FragColor = vec4(c, 1.0); }"].join("\n")
+};
+
+/* ---- composer ---- */
+function pcKey() { var c = opts.pc; return [c.aa, c.ao, c.bloom, c.haze, c.grade].join("|"); }
+function buildComposer() {
+  var c = opts.pc, key = pcKey();
+  if (GFX.composer && GFX.key === key) return;
+  if (GFX.composer) { try { Object.keys(GFX.passes).forEach(function (k) { if (GFX.passes[k].dispose) GFX.passes[k].dispose(); }); GFX.composer.dispose(); GFX.sceneRT.dispose(); if (GFX.sceneRT.depthTexture) GFX.sceneRT.depthTexture.dispose(); } catch (e) {} }
+  GFX.key = key; GFX.passes = {};
+  var pr = renderer.getPixelRatio(), w = Math.max(1, Math.round(vw * pr)), h = Math.max(1, Math.round(vh * pr));
+  var ms = c.aa.indexOf("msaa8") === 0 ? 8 : c.aa.indexOf("msaa4") === 0 ? 4 : 0;
+  /* the scene draws into its own target (MSAA, depth texture); the composer's two targets have no
+     depth, so no pass can ever draw into the depth it reads, whichever way the composer has swapped */
+  var dt = new THREE.DepthTexture(w, h); dt.type = THREE.UnsignedIntType;
+  var rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: ms, depthTexture: dt });
+  var comp = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false })), P = GFX.passes;
+  comp.setPixelRatio(pr);
+  P.scene = new THREE.ShaderPass({ uniforms: { tScene: { value: null } }, vertexShader: HAZE_SHADER.vertexShader,
+    fragmentShader: "uniform sampler2D tScene; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tScene, vUv); }" }, "tNone");
+  P.scene.uniforms.tScene.value = rt.texture; /* ShaderPass clones its uniforms, so textures and the shared clock are linked after */
+  comp.addPass(P.scene);
+  if (c.ao !== "off") {
+    P.ao = new THREE.GTAOPass(scene, camera, w, h, { depthTexture: dt });
+    P.ao.output = THREE.GTAOPass.OUTPUT.Default; P.ao.blendIntensity = c.ao === "high" ? 0.9 : 0.75;
+    P.ao.updateGtaoMaterial({ radius: c.ao === "high" ? 0.55 : 0.4, distanceExponent: 1.6, thickness: 0.8, scale: 1.1, samples: c.ao === "high" ? 16 : 10, distanceFallOff: 1, screenSpaceRadius: false });
+    P.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: c.ao === "high" ? 6 : 4, radiusExponent: 1, rings: 2, samples: c.ao === "high" ? 16 : 10 });
+    comp.addPass(P.ao);
+  }
+  if (c.haze === "on") { P.haze = new THREE.ShaderPass(HAZE_SHADER); P.haze.uniforms.tDepth.value = dt; P.haze.uniforms.uT = fxU.uT; comp.addPass(P.haze); }
+  if (c.bloom !== "off") {
+    P.bloom = c.bloom === "strong" ? new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.52, 0.55, 0.82) : new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.4, 0.45, 0.86);
+    comp.addPass(P.bloom);
+  }
+  if (c.grade === "on") { P.grade = new THREE.ShaderPass(GRADE_SHADER); P.grade.uniforms.uT = fxU.uT; comp.addPass(P.grade); }
+  if (/s$/.test(c.aa) || c.aa === "smaa") { P.smaa = new THREE.SMAAPass(); comp.addPass(P.smaa); }
+  GFX.composer = comp; GFX.sceneRT = rt;
+  comp.setSize(vw, vh); rt.setSize(w, h);
+}
+/* the lights that light the haze: nearest to where the camera looks */
+var hzV = new THREE.Vector3();
+function pcHazeTick() {
+  var P = GFX.passes; if (!P.haze) return;
+  var u = P.haze.uniforms, tx = cam.tx, tz = cam.tz;
+  var L = GFX.lights.filter(function (l) { return l.visible && l.intensity > 0.02 && l.distance > 0; });
+  L.sort(function (a, b) { return (Math.pow(a.position.x - tx, 2) + Math.pow(a.position.z - tz, 2)) - (Math.pow(b.position.x - tx, 2) + Math.pow(b.position.z - tz, 2)); });
+  var n = Math.min(HAZE_N, L.length);
+  while (u.lPos.value.length < HAZE_N) { u.lPos.value.push(new THREE.Vector3()); u.lCol.value.push(new THREE.Vector4()); }
+  for (var i = 0; i < n; i++) { var l = L[i]; l.getWorldPosition(hzV); u.lPos.value[i].copy(hzV); u.lCol.value[i].set(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity, l.distance * 1.15); }
+  u.lN.value = n;
+  u.density.value = 0.011;
+  camera.updateMatrixWorld();
+  u.projInv.value.copy(camera.projectionMatrixInverse); u.camWorld.value.copy(camera.matrixWorld); u.camPos.value.setFromMatrixPosition(camera.matrixWorld);
+}
+
 /* Materials only rebuild their shader when flagged, so flag each one once per mode change.
    This also runs every second, to catch meshes and materials created after the switch. */
 function gfxScan() {
-  var on = GFX.ultra;
+  var sh = renderer.shadowMap.enabled, lights = [];
+  /* the fire's light sits inside its own crystal and stand, and torch lights sit on their brackets:
+     those would only throw a star of hard shadows round themselves */
+  [heartG, rheartG].forEach(function (g) { g.traverse(function (o) { o.userData.noCast = 1; }); });
+  if (PR.torch) PR.torch.userData.noCast = 1;
+  imRockTop.userData.noCast = 1; /* solid rock tops only ever shade other rock tops at the same height */
   scene.traverse(function (o) {
+    if (o.isPointLight) lights.push(o);
     if (!o.material) return;
     var ms = Array.isArray(o.material) ? o.material : [o.material];
-    for (var i = 0; i < ms.length; i++) { var m = ms[i]; if (m.userData.gfx !== GFX.stamp) { m.userData.gfx = GFX.stamp; m.needsUpdate = true; } }
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i]; if (m.userData.gfx !== GFX.stamp) { m.userData.gfx = GFX.stamp; m.needsUpdate = true; }
+      if (!m.userData.aniso) { m.userData.aniso = 1; ["map", "emissiveMap", "normalMap"].forEach(function (k) { if (m[k] && m[k].anisotropy < MAX_ANISO) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; } }); }
+    }
     if (!o.isMesh) return;
     var m0 = ms[0], lit = !m0.isMeshBasicMaterial && !m0.isShaderMaterial && !m0.transparent && m0.blending === THREE.NormalBlending;
-    o.receiveShadow = on && lit;
-    o.castShadow = on && lit && o.geometry !== gPlane && o.geometry !== gDisc && o.geometry !== gQuad;
+    o.receiveShadow = sh && lit;
+    o.castShadow = sh && lit && !o.userData.noCast && o.geometry !== gPlane && o.geometry !== gDisc && o.geometry !== gQuad;
+    if (m0.userData.warp && !o.customDepthMaterial) { o.customDepthMaterial = m0.userData.warp === 2 ? slabDepthMat : warpDepthMat; o.customDistanceMaterial = m0.userData.warp === 2 ? slabDistMat : warpDistMat; }
   });
+  GFX.lights = lights;
+  /* the wall stone and prop textures load later: pick up their relief once they are in */
+  if (opts.pc.relief === "on" && fortMat.map && fortMat.map.image && fortMat.normalMap !== reliefOf(fortMat.map, 2.6)) pcApplySurfaces();
 }
-function setUltra(on) {
-  if (GFX.ultra === on) return;
-  GFX.ultra = on; GFX.stamp++;
-  var L = THREE.ShaderLib.lambert;
-  if (on) { L.vertexShader = THREE.ShaderLib.phong.vertexShader; L.fragmentShader = THREE.ShaderLib.phong.fragmentShader; L.uniforms = PHONG_U; }
-  else { L.vertexShader = LAMBERT_SRC.v; L.fragmentShader = LAMBERT_SRC.f; L.uniforms = LAMBERT_SRC.u; }
-  renderer.shadowMap.enabled = on; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  sun.castShadow = on; sun.intensity = on ? 0.6 : 0.3;
-  if (on) { sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.camera.near = 1; sun.shadow.camera.far = 80; }
-  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  gfxScan();
-  if (on) buildComposer();
+function pcApply() {
+  renderer.setPixelRatio(pcRatio());
+  pcApplyShadows(); pcApplySurfaces();
+  GFX.stamp++; gfxScan();
+  buildComposer();
+  fpsEl.hidden = !opts.fps;
 }
+/* tests (no GPU): ?hold stops drawing until __ed.draw() asks for frames */
+GFX.hold = /[?&]hold\b/.test(location.search);
 function gfxRender(dt) {
+  if (GFX.hold && !GFX.once) return; GFX.once = false;
+  renderer.info.autoReset = false; renderer.info.reset(); /* counted over every pass of the frame */
   if (VW && VW.open) { vwTick(dt); renderer.render(VW.scene, VW.cam); return; }
-  if (GFX.ultra) {
-    /* keep the shadow box centred on what the camera looks at, sized to the zoom */
-    var r = cam.dist * 0.9 + 6, sc = sun.shadow.camera;
-    sun.position.set(cam.tx - 10, 22, cam.tz + 9); sun.target.position.set(cam.tx, 0, cam.tz); sun.target.updateMatrixWorld();
-    if (sc.right !== r) { sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.updateProjectionMatrix(); }
-  }
   GFX.scanT -= dt; if (GFX.scanT <= 0) { GFX.scanT = 1; gfxScan(); }
-  if (GFX.ultra) { /* per-pixel lighting puts a light's full strength on the floor right under it (High only lights tile corners), so pale floors burned to white: draw each light weaker */
-    ULTRA_LIGHTS.forEach(function (q) { q[0].userData.i0 = q[0].intensity; q[0].intensity *= q[1]; });
-    if (GFX.composer) GFX.composer.render(); else renderer.render(scene, camera);
-    ULTRA_LIGHTS.forEach(function (q) { q[0].intensity = q[0].userData.i0; });
-  } else renderer.render(scene, camera);
+  if (!GFX.composer) buildComposer();
+  pcShadowTick(); pcHazeTick();
+  var P = GFX.passes;
+  renderer.setRenderTarget(GFX.sceneRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  if (P.grade) P.grade.uniforms.aspect.value = vw / vh;
+  /* per-pixel light puts a light's full strength right under it, so the pale hero floors burned
+     to white round the Sun Altar: draw those two lights a little weaker */
+  PC_LIGHTS.forEach(function (q) { q[0].userData.i0 = q[0].intensity; q[0].intensity *= q[1]; });
+  GFX.composer.render(dt);
+  PC_LIGHTS.forEach(function (q) { q[0].intensity = q[0].userData.i0; });
+  var F = GFX.fps; F.n++; F.t += dt; if (F.t >= 0.5) { F.v = F.n / F.t; F.n = 0; F.t = 0; if (opts.fps) { var ri = renderer.info.render; fpsEl.textContent = Math.round(F.v) + " fps · " + ri.calls + " draws · " + (ri.triangles / 1e6).toFixed(2) + "M tris"; } }
 }
-var ULTRA_LIGHTS = [[altarLight, 0.3], [gateLight, 0.55], [heartLight, 0.7], [portalLight, 0.7]].concat(torchPool.map(function (l) { return [l, 0.8]; }), centerLights.map(function (l) { return [l, 0.7]; }));
+var PC_LIGHTS = [[altarLight, 0.45], [gateLight, 0.75]];
+var fpsEl = document.createElement("div"); fpsEl.id = "fpsMeter"; fpsEl.hidden = true; document.body.appendChild(fpsEl);
 function rand() { return Math.floor(Math.random() * 2147483647); }
 function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
 function saveRun() { writeJSON(RUN_KEY, run); }
@@ -7156,7 +7359,17 @@ var SCREENS = {
       field("Music", segHtml("musVol", opts.musVol, [[0, "Off"], [0.3, "Low"], [0.6, "Medium"], [1, "High"]], "opt")) +
       field("Sound effects", segHtml("sfxVol", opts.sfxVol, [[0, "Off"], [0.4, "Low"], [0.85, "Medium"], [1, "High"]], "opt")) +
       '</section><section class="grp"><h3>Graphics</h3>' +
-      field("Graphics", segHtml("quality", opts.quality, [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], "opt")) +
+      field("Preset", segHtml("pcp", opts.pcp, [["high", "High"], ["ultra", "Ultra"], ["max", "Max"], ["custom", "Custom"]], "opt")) +
+      field("Resolution", segHtml("pc_res", opts.pc.res, [["0.75", "75%"], ["1", "100%"], ["native", "Native"], ["ss", "Supersample"]], "opt")) +
+      field("Anti-aliasing", segHtml("pc_aa", opts.pc.aa, [["off", "Off"], ["msaa4", "MSAA 4x"], ["msaa4s", "4x + SMAA"], ["msaa8s", "8x + SMAA"]], "opt")) +
+      field("Shadows", segHtml("pc_shadows", opts.pc.shadows, [["off", "Off"], ["sun", "Key light"], ["fire", "+ Fire"], ["torches", "+ Torches"]], "opt")) +
+      field("Shadow detail", segHtml("pc_shadowRes", opts.pc.shadowRes, [["2048", "High"], ["4096", "Ultra"], ["8192", "Max"]], "opt")) +
+      field("Ambient occlusion", segHtml("pc_ao", opts.pc.ao, [["off", "Off"], ["on", "On"], ["high", "High"]], "opt")) +
+      field("Bloom", segHtml("pc_bloom", opts.pc.bloom, [["off", "Off"], ["soft", "Soft"], ["strong", "Strong"]], "opt")) +
+      field("Light haze", segHtml("pc_haze", opts.pc.haze, [["off", "Off"], ["on", "On"]], "opt")) +
+      field("Surface relief", segHtml("pc_relief", opts.pc.relief, [["off", "Off"], ["on", "On"]], "opt")) +
+      field("Colour grade", segHtml("pc_grade", opts.pc.grade, [["off", "Off"], ["on", "On"]], "opt")) +
+      field("Frame rate", segHtml("fps", opts.fps ? "on" : "off", [["off", "Hidden"], ["on", "Shown"]], "opt")) +
       field("Creature models", segHtml("creatures", opts.creatures, [["sculpted", "New"], ["classic", "Classic"]], "opt")) +
       field("Hero models", segHtml("heroes", opts.heroes, [["sculpted", "New"], ["kaykit", "KayKit"]], "opt")) +
       field("Particles", segHtml("particles", opts.particles, [["full", "Full"], ["low", "Reduced"]], "opt")) +
@@ -7310,7 +7523,9 @@ var ACTS = {
   nextdepth: function () { freePlay = false; gameOver = true; showScreen("cleared"); },
   opt: function (arg) {
     var p = arg.split(":"), k = p[0], v = p[1];
-    opts[k] = k === "hints" ? v === "on" : (k === "speed" || /vol$|Vol$/.test(k)) ? +v : v;
+    if (k === "pcp") { opts.pcp = v; if (PC_PRESETS[v]) opts.pc = Object.assign({}, PC_PRESETS[v]); }
+    else if (k.indexOf("pc_") === 0) { opts.pc[k.slice(3)] = v; opts.pcp = "custom"; }
+    else opts[k] = (k === "hints" || k === "fps") ? v === "on" : (k === "speed" || /vol$|Vol$/.test(k)) ? +v : v;
     applyVolumes();
     saveOpts(); applyOpts(); showScreen("options");
     if (k === "creatures") { loadCreatureModels(); swapModels(); }
@@ -8050,7 +8265,8 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   shot: function (ax, az, bx, bz) { return clearShot(ax, az, bx, bz); }, xpNeed: xpNeed, projStats: function () { return PSTAT; }, shootAt: function (a, b) { spawnProj(entById[a], entById[b], 1, 0xffffff, 0); }, /* clear line for a projectile; XP per level */
   bits: function () { var c = {}; treasBits.forEach(function (b) { c[b[2]] = (c[b[2]] || 0) + 1; }); return c; }, /* counts of the shared room props, by model */
   rooms: function () { return compTiles.filter(function (l) { return l.length && room[l[0]]; }).map(function (l) { var x = 0, z = 0; l.forEach(function (t) { x += tcx(t); z += tcz(t); }); return { r: room[l[0]], name: ROOMS[room[l[0]]].name, tiles: l.length, tier: roomTier(l[0]), x: x / l.length, z: z / l.length }; }); },
-  gfx: function (q) { if (q) { opts.quality = q; saveOpts(); applyOpts(); } var ri = renderer.info.render; return { quality: opts.quality, ultra: GFX.ultra, post: !!GFX.composer, calls: ri.calls, tris: ri.triangles, programs: renderer.info.programs.length }; }, nests: function () { return Object.keys(nests).length; }, buildNest: buildNest,
+  hold: function (on) { GFX.hold = !!on; }, draw: function (n) { for (var i = 0; i < (n || 1); i++) { GFX.once = true; gfxRender(1 / 60); } var ri = renderer.info.render; return { calls: ri.calls, tris: ri.triangles }; },
+  gfx: function (q, set) { if (q) { if (PC_PRESETS[q]) { opts.pcp = q; opts.pc = Object.assign({}, PC_PRESETS[q]); } if (set) { opts.pcp = "custom"; Object.assign(opts.pc, set); } saveOpts(); applyOpts(); } GFX.once = true; gfxRender(1 / 60); var ri = renderer.info.render; return { preset: opts.pcp, pc: opts.pc, ratio: renderer.getPixelRatio(), passes: Object.keys(GFX.passes), calls: ri.calls, tris: ri.triangles, programs: renderer.info.programs.length, shadows: renderer.shadowMap.enabled }; }, nests: function () { return Object.keys(nests).length; }, buildNest: buildNest,
   run: function (sec) { var steps = Math.round(sec / 0.05); for (var i = 0; i < steps && !gameOver; i++) simStep(0.05); },
   markRect: function (x0, y0, x1, y1) { for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) if (impDiggable(tiles[idx(x, y)])) mark[idx(x, y)] = 1; wallDirty = true; },
   buildRect: function (r, x0, y0, x1, y1) { var c = 0; for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) { var n = idx(x, y); if (tiles[n] === T_FLOOR && owner[n] === 1 && !room[n] && !struct[n] && spendGold(ROOMS[r].cost)) { room[n] = r; c++; } } mapDirty = true; recount(); return c; },

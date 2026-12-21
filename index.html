@@ -595,6 +595,8 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
   #toasts { max-width: 380px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } .meter i { transition: none; } }
+/* PC: frame-rate meter (Options > Graphics > Frame rate) */
+#fpsMeter { position: fixed; left: 10px; top: 10px; z-index: 60; font: 600 12px/1.2 ui-monospace, Consolas, monospace; color: #ffcf8a; background: rgba(12,8,6,.72); border: 1px solid rgba(255,170,90,.25); border-radius: 6px; padding: 4px 8px; pointer-events: none; }
 </style>
 
 </head>
