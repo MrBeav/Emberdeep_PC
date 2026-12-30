@@ -1026,7 +1026,15 @@ var fortMat = addWarp(new THREE.MeshLambertMaterial({ map: fortTex }));
 var PC_TEX = {
   rock: { mat: function () { return rockWallMat; }, slab: 0.42 },
   fort: { mat: function () { return fortMat; }, wuv: 0.5 },
-  floor: { mat: function () { return floorMat; }, flat: 0.42 }
+  floor: { mat: function () { return floorMat; }, flat: 0.42 },
+  /* room floors made of a plain material; the Treasury, Ember Shrine and Temple floors are designs and keep their painted canvas */
+  rf_den: { mat: function () { return roomFloorMeshes[R_LAIR].material; }, flat: 0.45 },
+  rf_feast: { mat: function () { return roomFloorMeshes[R_HATCH].material; }, flat: 0.4 },
+  rf_lib: { mat: function () { return roomFloorMeshes[R_LIB].material; }, flat: 0.5 },
+  rf_train: { mat: function () { return roomFloorMeshes[R_TRAIN].material; }, flat: 0.35 },
+  rf_prison: { mat: function () { return roomFloorMeshes[R_PRISON].material; }, flat: 0.45 },
+  rf_work: { mat: function () { return roomFloorMeshes[R_WORK].material; }, flat: 0.4 },
+  rf_grave: { mat: function () { return roomFloorMeshes[R_GRAVE].material; }, flat: 0.4 }
 };
 var WALL_STONE = { url: "assets/textures/wall_stone.jpg", rep: 0.55 };
 function pcLoadTexSets() {
