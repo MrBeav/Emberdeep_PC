@@ -829,6 +829,10 @@ embGeo.setAttribute("position", new THREE.BufferAttribute(embPos, 3));
 var embPts = new THREE.Points(embGeo, new THREE.PointsMaterial({ color: 0xff8a3a, size: 0.06, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); embPts.frustumCulled = false; scene.add(embPts);
 var camShake = 0, nearFlames = [];
 var portalLight = new THREE.PointLight(0xa070ff, 1.0, 7, 1.6); scene.add(portalLight);
+/* PC: lava lights its surroundings. Lava is grouped into 3 x 3-tile blocks once a second (lavaScan); the 4 lights go to
+   the blocks nearest the camera, stronger for blocks holding more lava, with a slow molten pulse. */
+var lavaPool = [], LAVA = { blocks: [], t: 0 };
+for (var lpi = 0; lpi < 4; lpi++) { var lp0 = new THREE.PointLight(0xff5a1a, 0, 5.5, 1.6); scene.add(lp0); lavaPool.push(lp0); }
 var altarLight = new THREE.PointLight(0xfff0c0, 1.6, 10, 1.6); scene.add(altarLight);
 var gateLight = new THREE.PointLight(0x9fd0ff, 1.0, 6, 1.6); scene.add(gateLight);
 
@@ -6510,7 +6514,26 @@ function animateWorld(t, dt) {
 }
 var AMB_SND = { drip: 1, cluck: 1, page: 1, thwack: 1, crackle: 1, anvil: 1, wind: 1, chime: 1, chain: 1, snore: 1 }, ambMul = 1, ZOOM_SND = 11;
 var rdtA = 0.016, ambT = 1, roomSndTiles = [], roomSndDirty = true;
+function lavaScan() {
+  var B = {}, out = [];
+  for (var n = 0; n < N; n++) { var t0 = tiles[n] === T_FLOOR && under[n] ? under[n] : tiles[n]; if (t0 !== T_LAVA) continue;
+    var x = n % W, y = (n / W) | 0, k = ((y / 3) | 0) * 1000 + ((x / 3) | 0), b = B[k] || (B[k] = [0, 0, 0]); b[0] += tcx(n); b[1] += tcz(n); b[2]++; }
+  for (var k in B) { var b = B[k]; out.push([b[0] / b[2], b[1] / b[2], b[2]]); }
+  LAVA.blocks = out;
+}
+function lavaTick(t, dt) {
+  LAVA.t -= dt; if (LAVA.t <= 0) { LAVA.t = 1; lavaScan(); }
+  var L = LAVA.blocks, near = [];
+  for (var i = 0; i < L.length; i++) { var d = (L[i][0] - cam.tx) * (L[i][0] - cam.tx) + (L[i][1] - cam.tz) * (L[i][1] - cam.tz); if (d < 400 && (!cfg.fog || seen(ti({ x: L[i][0], z: L[i][1] })))) near.push([d, L[i], i]); }
+  near.sort(function (a, b) { return a[0] - b[0]; });
+  for (i = 0; i < lavaPool.length; i++) {
+    var lp = lavaPool[i]; if (i >= near.length) { lp.intensity = 0; continue; }
+    var bl = near[i][1], sd = near[i][2]; lp.position.set(bl[0], 0.55, bl[1]);
+    lp.intensity = (0.55 + 0.11 * bl[2]) * (0.88 + 0.12 * Math.sin(t * 1.3 + sd * 1.7) + 0.05 * Math.sin(t * 3.1 + sd));
+  }
+}
 function updateAtmos(t, dt) {
+  lavaTick(t, dt);
   var tx = cam.tx, tz = cam.tz, i, f;
   nearFlames.length = 0;
   for (i = 0; i < flameList.length; i++) { f = flameList[i]; var d = (f[0] - tx) * (f[0] - tx) + (f[2] - tz) * (f[2] - tz); if (d < 420 && (!cfg.fog || seen(ti({ x: f[0], z: f[2] })))) nearFlames.push([d, f, i]); }
