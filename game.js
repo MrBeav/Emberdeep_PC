@@ -3,6 +3,10 @@
 
 function $(id) { return document.getElementById(id); }
 var viewEl = $("view"), loadingEl = $("loading");
+/* The loading screen (search LD): counts files from the start; while it is up no key reaches the game */
+var LD = { on: false, seen: -1, n: 0, stage: "", p: 0, files: 0, total: 0, t0: 0, log: [] };
+(function () { var M = THREE.DefaultLoadingManager; if (M) M.onStart = M.onProgress = function (u, a, b) { LD.files = a; LD.total = b; LD.t0 = performance.now(); }; })();
+["keydown", "keyup"].forEach(function (k) { window.addEventListener(k, function (e) { if (LD.on && !/^F\d+$/.test(e.key)) { e.stopImmediatePropagation(); if (e.key === " " || e.key === "Tab" || e.key === "Escape") e.preventDefault(); } }, true); });
 function fatal(msg) { loadingEl.textContent = msg; loadingEl.classList.add("err"); loadingEl.hidden = false; }
 if (typeof THREE === "undefined") { fatal("The 3D engine didn't load. Check your connection, then reload the page."); return; }
 var renderer;
@@ -3004,7 +3008,7 @@ function placeStructs() {
   portalG.position.set(tcx(portalTile), 0, tcz(portalTile)); portalLight.position.set(tcx(portalTile), 1.2, tcz(portalTile));
   altarG.position.set(altar.x, 0, altar.z); altarLight.position.set(altar.x, 2, altar.z);
   gateG.position.set(tcx(gateTile), 0, tcz(gateTile)); gateLight.position.set(tcx(gateTile), 1.2, tcz(gateTile) + 0.4);
-  var hasA = altar.tile >= 0; altarG.visible = hasA; gateG.visible = gateTile >= 0; altarLight.visible = hasA; gateLight.visible = gateTile >= 0;
+  var hasA = altar.tile >= 0; altarG.visible = hasA; gateG.visible = gateTile >= 0; altarLight.userData.off = !hasA; gateLight.userData.off = gateTile < 0; /* never .visible: a change in the number of lights rebuilds every material */
   if (rheart) rheartG.position.set(rheart.x, 0, rheart.z);
   if (rportalTile >= 0) rportalG.position.set(tcx(rportalTile), 0, tcz(rportalTile));
 }
@@ -6735,7 +6739,7 @@ function animateWorld(t, dt) {
   if (altar.hp > 0) altarAlive = true; else if (altarAlive) { altarAlive = false; if (altar.tile >= 0 && seen(altar.tile)) altarBlast(altar.x, altar.z); }
   altarBoom = Math.max(0, altarBoom - rdtA * 0.8); raysU.uI.value = 0.8 + 0.2 * Math.sin(t * 1.3) + Math.max(0, altar.flash) * 2;
   altarSun.rotation.y = t * 0.6; altarLight.intensity = altar.hp > 0 ? 1.5 + 0.3 * Math.sin(t * 1.3) + Math.max(0, altar.flash) * 3 : altarBoom * 8;
-  altarG.visible = altar.hp > 0 && seen(altar.tile); altarLight.visible = altar.tile >= 0; if (!seen(altar.tile)) altarLight.intensity = 0;
+  altarG.visible = altar.hp > 0 && seen(altar.tile); altarLight.userData.off = altar.tile < 0; if (altar.tile < 0 || !seen(altar.tile)) altarLight.intensity = 0;
   gateG.visible = seen(gateTile); portalG.visible = true; rportalG.visible = rportalTile >= 0; rheartG.visible = !!rheart && seen(rheart.tile);
   var gw = raidT < 20 || pending.length ? 1 : 0;
   veilU.uW.value += (gw - veilU.uW.value) * Math.min(1, rdtA * 1.5); gateLight.intensity = seen(gateTile) ? 0.8 + gw * 1.4 : 0;
@@ -7409,7 +7413,7 @@ var DOF_SHADER = {
 /* the lights the liquids mirror, whether water is near enough to need its pass, and how strong the close-up blur is */
 var LIQ = { t: 0, near: false };
 function pcLiqTick(dt) {
-  var P = GFX.passes, L = GFX.lights.filter(function (l) { return l.visible && l.intensity > 0.02 && l.distance > 0 && lavaPool.indexOf(l) < 0; });
+  var P = GFX.passes, L = GFX.lights.filter(function (l) { return !l.userData.off && l.intensity > 0.02 && l.distance > 0 && lavaPool.indexOf(l) < 0; });
   L.sort(function (a, b) { return (Math.pow(a.position.x - cam.tx, 2) + Math.pow(a.position.z - cam.tz, 2)) - (Math.pow(b.position.x - cam.tx, 2) + Math.pow(b.position.z - cam.tz, 2)); });
   for (var i = 0; i < LIQ_N; i++) { var l = L[i], p = liqU.lP.value[i], c = liqU.lC.value[i]; if (!l) { c.set(0, 0, 0); continue; } l.getWorldPosition(hzV); p.set(hzV.x, hzV.y, hzV.z, l.distance * 1.3); c.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); }
   LIQ.t -= dt; if (LIQ.t <= 0) { LIQ.t = 0.5; LIQ.near = false; var R = Math.ceil(cam.dist * 1.6 + 4), x0 = Math.max(0, Math.floor(cam.tx - R)), x1 = Math.min(W - 1, Math.floor(cam.tx + R)), y0 = Math.max(0, Math.floor(cam.tz - R)), y1 = Math.min(H - 1, Math.floor(cam.tz + R));
@@ -7485,7 +7489,7 @@ var hzV = new THREE.Vector3();
 function pcHazeTick() {
   var P = GFX.passes; if (!P.haze) return;
   var u = P.hazeGen.uniforms, um = P.haze.uniforms, tx = cam.tx, tz = cam.tz;
-  var L = GFX.lights.filter(function (l) { return l.visible && l.intensity > 0.02 && l.distance > 0; });
+  var L = GFX.lights.filter(function (l) { return !l.userData.off && l.intensity > 0.02 && l.distance > 0; });
   L.sort(function (a, b) { return (Math.pow(a.position.x - tx, 2) + Math.pow(a.position.z - tz, 2)) - (Math.pow(b.position.x - tx, 2) + Math.pow(b.position.z - tz, 2)); });
   var n = Math.min(HAZE_N, L.length);
   while (u.lPos.value.length < HAZE_N) { u.lPos.value.push(new THREE.Vector3()); u.lCol.value.push(new THREE.Vector4()); }
@@ -7511,7 +7515,9 @@ function pcWarm() {
   if (seen.size === WARM.n) return;
   WARM.n = seen.size; WARM.busy = true;
   var c0 = camera.layers.mask; camera.layers.enableAll();
-  var p; try { p = renderer.compileAsync(scene, camera); } catch (e) { p = null; }
+  var p, rt0 = renderer.getRenderTarget(); if (GFX.sceneRT) renderer.setRenderTarget(GFX.sceneRT);
+  try { p = renderer.compileAsync(scene, camera); } catch (e) { p = null; }
+  renderer.setRenderTarget(rt0);
   camera.layers.mask = c0;
   if (p && p.then) p.then(function () { WARM.busy = false; }, function () { WARM.busy = false; }); else WARM.busy = false;
 }
@@ -7561,7 +7567,7 @@ function gfxRender(dt) {
   gtPoll();
   /* per-pixel light puts a light's full strength right under it, so the pale hero floors burned
      to white round the Sun Altar: draw those two lights a little weaker */
-  PC_LIGHTS.forEach(function (q) { q[0].userData.i0 = q[0].intensity; q[0].intensity *= q[1]; });
+  PC_LIGHTS.forEach(function (q) { q[0].userData.i0 = q[0].intensity; q[0].intensity *= q[0].userData.off ? 0 : q[1]; });
   renderer.setRenderTarget(GFX.sceneRT); gtWrap("scene+shadows", function () { renderer.render(scene, camera); });
   PC_LIGHTS.forEach(function (q) { q[0].intensity = q[0].userData.i0; });
   if (P.haze) { renderer.setRenderTarget(GFX.hz.rt); gtWrap("haze (half)", function () { renderer.render(GFX.hz.scene, GFX.hz.cam); }); }
@@ -8197,7 +8203,7 @@ menuOv.addEventListener("input", function (ev) {
 /* =========================================================
    Game lifecycle, saving
    ========================================================= */
-function resetState() {
+function resetState() { LD.n++;
   kDone(); NET.gposs = null; NET.gin = null; NET.keep = false; mpGame = "";
   stopPossess();
   clearEntities();
@@ -8796,8 +8802,111 @@ function simStepVS(dt) {
    ========================================================= */
 var last = 0, hudT = 0, mmT = 0, saveT = 0, firstFrame = true;
 var hudEl = $("hud"), pcBarEl = $("pcBar");
+function rebuildDirty() {
+  if (mapDirty) { recount(); floorDirty = wallDirty = decorDirty = true; mapDirty = false; }
+  if (wallDirty) { rebuildWalls(); wallDirty = false; }
+  if (floorDirty) { rebuildFloors(); floorDirty = false; decorDirty = true; }
+  if (decorDirty) { rebuildDecor(); decorDirty = false; }
+}
+/* ---- The loading screen ----
+   The owner asked for it (December 2026): the game waits until everything is in, so it loads once and then runs smoothly.
+   It shows on the first page load and at every new or loaded game (not online). Stages: files (all models and textures),
+   build (the map's meshes, plus one of every creature, hero, projectile and effect, and every material compiled in the
+   background), draw (each different mesh drawn once, a few a frame, so its buffers, textures and shadow shaders reach the
+   graphics card), settle (whole frames until they come quickly). No simulation runs meanwhile. ?hold skips it for the
+   tests; ?hold&load keeps it. */
+var LD_USE = !GFX.hold || /[?&]load\b/.test(location.search);
+var LD_TIPS = ["Right-click one of your creatures to give it a slap.", "A room becomes Great at 8 joined tiles and Grand at 16.", "Training stops at level 6. After that, only fighting makes a creature stronger.", "Press K for a list of all your creatures.", "Hold Shift with F2, F3 or F4 to save a view, then press the key to jump back to it.",
+  "Gems never run out, so a seam of them is worth a long tunnel.", "Unhappy creatures leave. The creature list shows which ones need something.", "Doors and traps need a Workshop.", "Shots stop at walls and doors, so corners protect your creatures.", "You can change every key in Options, under Controls."];
+function ldStart(first) {
+  LD.on = true; LD.first = first; LD.stage = "files"; LD.p = 0; LD.wait = 0; LD.t0 = LD.begin = performance.now(); LD.shown = 0;
+  document.body.appendChild(loadingEl); /* above every panel, the PC bar included */
+  loadingEl.classList.remove("done"); loadingEl.hidden = false;
+  $("ldTip").textContent = LD_TIPS[Math.floor(Math.random() * LD_TIPS.length)]; ldShow(0, "Loading");
+}
+function ldShow(p, msg) { LD.p = Math.max(LD.p, Math.min(1, p)); $("ldFill").style.transform = "scaleX(" + LD.p.toFixed(3) + ")"; $("ldBar").setAttribute("aria-valuenow", Math.round(LD.p * 100)); if (msg && LD.msg !== msg) { LD.msg = msg; $("ldMsg").textContent = msg; } $("ldPct").textContent = Math.round(LD.p * 100) + "%"; }
+function ldTo(stage, now) { LD.log.push([LD.stage, Math.round(now - (LD.sT || LD.begin))]); LD.stage = stage; LD.sT = now; LD.t0 = now; LD.wait = 0; }
+/* one of everything that can turn up later in a game, kept for good so its programs are never thrown away */
+function ldKit() {
+  if (LD.kit) return LD.kit;
+  var g = LD.kit = new THREE.Group(); g.position.set(heart.x, 0, heart.z);
+  Object.keys(UT).forEach(function (t, i) { try { var u = buildFromModel(t) || makeUnit(t); u.position.set(i % 5 - 2, 0, i / 5 | 0); if (u.userData.cr) crGearAttach(u.userData, u); g.add(u); } catch (e) {} });
+  [0xff8a2a, 0xc090ff].forEach(function (c) { g.add(new THREE.Mesh(projGeo, bas(c, true))); g.add(new THREE.Mesh(projGeo, bas(c))); });
+  g.add(new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
+  Object.keys(GEAR).forEach(function (k) { if (GEAR[k] && GEAR[k].geo) g.add(new THREE.Mesh(GEAR[k].geo, GEAR[k].mat)); });
+  Object.keys(MODELS.cp || {}).forEach(function (r) { g.add(MODELS.cp[r].clone(true)); });
+  Object.keys(SC).forEach(function (k) { try { scProp(g, k); } catch (e) {} });
+  return g;
+}
+function ldFrame(now) {
+  if (LD.stage === "files") {
+    var t = LD.total + MODELS.total, n = LD.files + MODELS.loaded, share = LD.first ? 0.6 : 0.1;
+    ldShow(t ? share * n / t : 0, LD.first ? "Loading models and textures" : "Digging out the dungeon");
+    if (n >= t) { if (!LD.wait) LD.wait = now; } else LD.wait = 0;
+    if ((LD.wait && now - LD.wait > (LD.first ? 300 : 60)) || now - LD.t0 > 25000) { ldTo("build", now); LD.base = LD.p; }
+    return;
+  }
+  if (LD.stage === "build") {
+    if (!LD.wait) { /* a frame for the message to show, then the heavy part */
+      ldShow(LD.base, LD.first ? "Building materials" : "Digging out the dungeon"); LD.wait = 1; return;
+    }
+    if (LD.wait === 1) {
+      LD.wait = 2; if (K) useK(LOCALK);
+      rebuildDirty(); updateCamera(0.001); updateEntityMeshes(0.001, now / 1000); animateWorld(now / 1000, 0.001);
+      scene.add(ldKit()); ldKit().visible = true; if (!GFX.composer) buildComposer();
+      WARM.n = -1; WARM.busy = false; GFX.scanT = 1; gfxScan(); pcChunkSync(); return;
+    }
+    var P = renderer.info.programs, rd = 0; P.forEach(function (q) { if (!q.isReady || q.isReady()) rd++; });
+    ldShow(LD.base + 0.2 * (P.length ? rd / P.length : 1));
+    if (!WARM.busy || now - LD.t0 > 40000) { ldTo("draw", now); LD.base = LD.p; ldList(); }
+    return;
+  }
+  if (LD.stage === "draw") {
+    var L = LD.list, t1 = performance.now();
+    do {
+      var from = LD.at, to = Math.min(L.length, from + 6), i;
+      for (i = from; i < to; i++) L[i].visible = true;
+      heartLight.shadow.needsUpdate = true; torchPool.forEach(function (l) { l.shadow.needsUpdate = true; });
+      renderer.setRenderTarget(GFX.sceneRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+      for (i = from; i < to; i++) L[i].visible = false;
+      LD.at = to;
+    } while (LD.at < L.length && performance.now() - t1 < 24);
+    ldShow(LD.base + (0.97 - LD.base) * (L.length ? LD.at / L.length : 1), "Lighting the torches");
+    if (LD.at >= L.length) { ldRestore(); scene.remove(LD.kit); ldTo("settle", now); LD.good = 0; LD.lastF = 0; }
+    return;
+  }
+  /* settle: the real picture, until four frames in a row come quickly (or three seconds) */
+  GFX.once = true; animateWorld(now / 1000, 0.016); gfxRender(1 / 60);
+  if (!LD.lastF) GFX.composer.passes.forEach(function (q) { if (!q.enabled && q.render) try { q.render(renderer, GFX.composer.writeBuffer, GFX.composer.readBuffer, 0.016, false); } catch (e) {} }); /* effects that are off just now (close-up blur, water reflections) */
+  if (LD.lastF && now - LD.lastF < 40) LD.good++; else LD.good = 0; LD.lastF = now;
+  ldShow(1);
+  if (LD.good >= 4 || now - LD.t0 > 3000) ldEnd();
+}
+/* the drawing list: one mesh for each different pair of geometry and material */
+function ldList() {
+  LD.keep = []; LD.list = []; LD.at = 0; var had = LD.had = LD.had || {}; /* what the graphics card already has from an earlier load is not drawn again */
+  scene.traverse(function (o) {
+    if (o.isLight) return;
+    LD.keep.push([o, o.visible, o.frustumCulled, o.isInstancedMesh ? o.count : -1]);
+    if (!o.material || !o.geometry) { o.visible = true; return; }
+    var k = o.geometry.uuid + "|" + (Array.isArray(o.material) ? o.material[0].uuid : o.material.uuid) + (o.isInstancedMesh ? "i" : o.isSkinnedMesh ? "s" : "") + (o.castShadow ? "c" : "") + (o.receiveShadow ? "r" : "");
+    /* a mesh with children keeps them reachable by staying on; everything else starts hidden */
+    if (o.children.length) { o.visible = true; o.frustumCulled = false; return; }
+    o.visible = false; if (had[k] || !o.layers.mask) return; had[k] = 1;
+    o.frustumCulled = false; if (o.isInstancedMesh && !o.count && o.instanceMatrix.count) o.count = 1;
+    LD.list.push(o);
+  });
+}
+function ldRestore() { (LD.keep || []).forEach(function (q) { q[0].visible = q[1]; q[0].frustumCulled = q[2]; if (q[3] >= 0) q[0].count = q[3]; }); LD.keep = null; }
+function ldEnd() {
+  if (LD.keep) ldRestore(); if (LD.kit) scene.remove(LD.kit);
+  ldTo("done", performance.now()); LD.on = false; LD.sT = 0; last = performance.now();
+  loadingEl.classList.add("done"); setTimeout(function () { if (!LD.on) loadingEl.hidden = true; }, 380);
+}
 function frame(now) {
   var rdt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+  if (LD.seen !== LD.n) { var firstLoad = LD.seen < 0; LD.seen = LD.n; if (LD_USE && !LD.on && (firstLoad || (mode !== "none" && !NET.role))) ldStart(firstLoad); } /* a new map: load it in behind the loading screen */
+  if (LD.on) { try { ldFrame(now); } catch (e) { console.warn("loading screen: " + (e && e.stack || e)); ldEnd(); } requestAnimationFrame(frame); return; }
   handleKeys(rdt);
   if (mode === "none") {
     cam.yawT += rdt * 0.06;
@@ -8828,10 +8937,7 @@ function frame(now) {
     explored = duelEx; vis = duelVis;
   }
   cineTick(rdt);
-  if (mapDirty) { recount(); floorDirty = wallDirty = decorDirty = true; mapDirty = false; }
-  if (wallDirty) { rebuildWalls(); wallDirty = false; }
-  if (floorDirty) { rebuildFloors(); floorDirty = false; decorDirty = true; }
-  if (decorDirty) { rebuildDecor(); decorDirty = false; }
+  rebuildDirty();
   if (NET.role === "host") netHostTick(rdt);
   if (K) { useK(LOCALK); uiFlush(); }
   var t = now / 1000;
@@ -8843,7 +8949,7 @@ function frame(now) {
   mmT -= rdt; if (mmT <= 0) { mmT = 0.4; drawMinimap(); }
   if (exSv) { explored = exSv; vis = visSv; }
   saveT -= rdt; if (saveT <= 0) { saveT = 15; save(); }
-  if (firstFrame) { firstFrame = false; loadingEl.hidden = true; }
+  if (firstFrame) { firstFrame = false; if (!LD_USE) loadingEl.hidden = true; }
   requestAnimationFrame(frame);
 }
 
@@ -8872,7 +8978,7 @@ function boot(data) {
   last = performance.now();
   requestAnimationFrame(frame);
 }
-window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1].forEach(function (sd) { var b = crBone(ud.inner, ud.type, sd), a = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3(); b.getWorldPosition(a); b.parent.getWorldPosition(p); var r = crHandMid(ud.inner, b, c); out.push(b.name + " bone " + a.toArray().map(function (x) { return x.toFixed(3); }) + " mid " + (r ? c.toArray().map(function (x) { return x.toFixed(3); }) : "none") + " forearm " + a.distanceTo(p).toFixed(3) + " gear " + (ud.gear ? ud.gear.map(function (g) { var q = new THREE.Vector3(); g.o.getWorldPosition(q); return g.it.g + ":" + q.toArray().map(function (x) { return x.toFixed(3); }); }).join(" ") : "")); }); return out.join("\n"); }, vwCam: function (yaw, dist, pitch) { VW.spin = false; VW.yaw = yaw; if (dist) VW.dist = VW.distT = dist; if (pitch !== undefined) VW.pitch = pitch; }, vwObj: function () { return VW.obj; }, gearCfg: function () { return CR_GEAR; }, vwRebuild: function () { vwBuild(); vwPlay(); }, gearDbg: function (ud, side) { var b = crBone(ud.inner, ud.type, side || 0), v = new THREE.Vector3(), out = [ud.type, b && b.name]; if (b) { b.getWorldScale(v); out.push(v.x.toFixed(4)); var p = b; while (p) { out.push(p.name + ":" + p.scale.x.toFixed(3)); p = p.parent; } } return out.join(" "); }, duel: function (terr) { startDuel(terr); return cfg.terrain; }, goldNear: function (who) { /* gold and gem tiles within 12 tiles of a fire: who 1 = player, 2 = rival */
+window.__ed = { ld: function () { return { on: LD.on, stage: LD.stage, p: LD.p, log: LD.log.slice(), files: LD.files, programs: renderer.info.programs.length }; }, handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1].forEach(function (sd) { var b = crBone(ud.inner, ud.type, sd), a = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3(); b.getWorldPosition(a); b.parent.getWorldPosition(p); var r = crHandMid(ud.inner, b, c); out.push(b.name + " bone " + a.toArray().map(function (x) { return x.toFixed(3); }) + " mid " + (r ? c.toArray().map(function (x) { return x.toFixed(3); }) : "none") + " forearm " + a.distanceTo(p).toFixed(3) + " gear " + (ud.gear ? ud.gear.map(function (g) { var q = new THREE.Vector3(); g.o.getWorldPosition(q); return g.it.g + ":" + q.toArray().map(function (x) { return x.toFixed(3); }); }).join(" ") : "")); }); return out.join("\n"); }, vwCam: function (yaw, dist, pitch) { VW.spin = false; VW.yaw = yaw; if (dist) VW.dist = VW.distT = dist; if (pitch !== undefined) VW.pitch = pitch; }, vwObj: function () { return VW.obj; }, gearCfg: function () { return CR_GEAR; }, vwRebuild: function () { vwBuild(); vwPlay(); }, gearDbg: function (ud, side) { var b = crBone(ud.inner, ud.type, side || 0), v = new THREE.Vector3(), out = [ud.type, b && b.name]; if (b) { b.getWorldScale(v); out.push(v.x.toFixed(4)); var p = b; while (p) { out.push(p.name + ":" + p.scale.x.toFixed(3)); p = p.parent; } } return out.join(" "); }, duel: function (terr) { startDuel(terr); return cfg.terrain; }, goldNear: function (who) { /* gold and gem tiles within 12 tiles of a fire: who 1 = player, 2 = rival */
     var f = who === 2 ? (K ? K[2].heart : rheart) : (K ? K[1].heart : heart); if (!f) return null; var g = 0, gm = 0, fx = f.tile % W, fy = (f.tile / W) | 0;
     for (var n = 0; n < N; n++) { var x = n % W, y = (n / W) | 0; if (Math.max(Math.abs(x - fx), Math.abs(y - fy)) > 12) continue; if (tiles[n] === T_GOLD) g++; else if (tiles[n] === T_GEM) gm++; }
     return { gold: g, gems: gm };

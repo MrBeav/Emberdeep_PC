@@ -298,7 +298,15 @@ button.choice:hover { border-color: var(--ember); box-shadow: inset 0 0 0 1px va
 .trail b { width: 14px; height: 1px; background: var(--line); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
 .tags span { border: 1px solid var(--line); border-radius: 14px; padding: 4px 10px; font: 600 13px/1 var(--font-ui); color: var(--gold); }
-#loading { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--ember); font: 700 40px/1.1 var(--font-display); text-align: center; padding: 24px; }
+#loading { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(ellipse at 50% 62%, #2a140a 0%, #120a07 45%, #070505 100%); color: var(--fg); text-align: center; padding: 24px; transition: opacity .35s; }
+#loading.done { opacity: 0; pointer-events: none; }
+#loading[hidden] { display: none; }
+.ld-title { color: var(--ember); font: 700 64px/1.1 var(--font-display); text-shadow: 0 0 28px rgba(255, 110, 30, .45); margin-bottom: 10px; }
+#ldBar { width: min(520px, 80vw); height: 18px; border-radius: 9px; border: 1px solid var(--rim); background: #0b0807; box-shadow: inset 0 2px 5px #000; overflow: hidden; }
+#ldFill { height: 100%; transform: scaleX(0); transform-origin: 0 50%; background: linear-gradient(90deg, #8a2a08, #ff7a2a 70%, #ffd08a); transition: transform .18s linear; }
+.ld-row { width: min(520px, 80vw); display: flex; justify-content: space-between; font: 600 15px/1.3 var(--font-ui); }
+#ldPct { color: var(--ember); font-variant-numeric: tabular-nums; }
+#ldTip { margin-top: 22px; max-width: 520px; color: var(--muted); font: 500 16px/1.4 var(--font-ui); min-height: 1.4em; }
 #loading.err { font: 500 18px/1.4 var(--font-ui); color: var(--fg); }
 
 #possessHud { display: flex; align-items: center; gap: 10px; background: var(--glass); border: 1px solid var(--ember); border-radius: 8px; padding: 6px 8px 6px 12px; font: 600 15px/1 var(--font-ui); pointer-events: auto; flex-wrap: wrap; }
@@ -677,7 +685,7 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
     </div>
   </div>
   <div id="menuOv" class="overlay" hidden><div class="sheet" id="menuSheet" role="dialog" aria-modal="true" aria-label="Menu"></div></div>
-  <div id="loading">Emberdeep</div>
+  <div id="loading"><div class="ld-title">Emberdeep</div><div id="ldBar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="ldFill"></div></div><div class="ld-row"><span id="ldMsg">Loading</span><span id="ldPct">0%</span></div><div id="ldTip"></div></div>
 </div>
 
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/" } }</script>

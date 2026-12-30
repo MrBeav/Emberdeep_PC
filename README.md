@@ -214,6 +214,9 @@ Volume, music and sound effects; creature models (New or Classic); hero models (
 
 Every letter, Shift and Alt key can be changed in Options > Controls.
 
+## Loading
+A loading screen covers the first visit and every new or loaded game (not online ones). The game stays paused until every model and texture is in, every material is built and everything has been drawn once, so nothing has to be built while you play.
+
 ## Saving
 The game autosaves every 15 seconds and when you leave the page. **Continue** on the main menu picks it up. There are also 12 save slots, which you can name (Save game and Load game in the pause menu, Load game on the main menu).
 
