@@ -35,9 +35,12 @@ Object.defineProperty(T.Texture.prototype, "encoding", {
 
 /* r128's point and spot light falloff (pow(1 - d / cutoff, decay)), which every light in the
    game was tuned to. Physical inverse-square falloff with these ranges went black a tile out. */
+/* Near-field softening: under per-pixel light a surface touching a candle or torch got its full strength and burned to
+   white; r128 lit only vertices, which rarely sat that close. Half strength at 0.22 tiles, 95% at a tile. */
+const NEAR = /[?&]nocap/.test(location.search) ? "" : " * ( lightDistance * lightDistance / ( lightDistance * lightDistance + 0.0484 ) )";
 const LP = T.ShaderChunk.lights_pars_begin;
 const legacyAtt = "float getDistanceAttenuation( const in float lightDistance, const in float cutoffDistance, const in float decayExponent ) {\n" +
-  "\tif ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\treturn 1.0;\n}";
+  "\tif ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent )" + NEAR + ";\n\treturn 1.0;\n}";
 const re = /float getDistanceAttenuation\([\s\S]*?\n\}/;
 if (re.test(LP)) T.ShaderChunk.lights_pars_begin = LP.replace(re, legacyAtt);
 else console.warn("Emberdeep PC: light falloff chunk not found; lights will use physical falloff");
@@ -53,6 +56,12 @@ const LU = [
 let lp = T.ShaderChunk.lights_pars_begin;
 LU.forEach(([a, b]) => { if (lp.indexOf(a) < 0) console.warn("Emberdeep PC: light unit patch missing: " + a); lp = lp.replace(a, b); });
 T.ShaderChunk.lights_pars_begin = lp;
+
+/* Albedo cap: few real surfaces reflect more than about 80% of light, and the game's pale colours (paper, wax,
+   sandstone, bone) were picked for r128's dimmer vertex lighting. Under per-pixel light they burned to white next to
+   candles, so every lit (Standard) surface's colour is held to a brightness of 0.8, keeping its hue. Unlit materials
+   are untouched. */
+if (!/[?&]nocap/.test(location.search)) T.ShaderChunk.color_fragment += "\n#ifdef STANDARD\n{ float aL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= min(1.0, 0.8 / max(aL, 1e-4)); }\n#endif\n";
 
 /* PC: every material the game asks for as Lambert is a physically based MeshStandardMaterial
    (per-pixel light, specular, and room for normal and roughness maps). Rough and non-metal by

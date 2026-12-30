@@ -1444,10 +1444,20 @@ function loadModels() {
 /* Sculta colours come out of the GLB as linear values; the game's colours are plain hex values, so turn them back into the
    authored ones. Emissive parts (flames, glows) become unlit like the built-in effects. Materials are shared by name. */
 var cpMats = {};
+/* PC: unlit glow parts (open books, crystals, sigils) are capped in brightness, keeping their hue, so near-white
+   ones glow instead of burning to white under bloom (threshold 0.82). Saturated embers sit below the cap. */
+var GLOW_CAP = 0.62;
+function glowCap(mat) {
+  mat.customProgramCacheKey = function () { return "glowcap-" + GLOW_CAP; };
+  mat.onBeforeCompile = function (sh) {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", "{ float gL = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)); outgoingLight *= min(1.0, " + GLOW_CAP.toFixed(3) + " / max(gL, 1e-4)); }\n#include <opaque_fragment>");
+  };
+  return mat;
+}
 function cpMat(m) {
   if (cpMats[m.name]) return cpMats[m.name];
   var glow = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01, c = (glow ? m.emissive : m.color).clone().convertLinearToSRGB();
-  var out = glow ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c });
+  var out = glow ? glowCap(new THREE.MeshBasicMaterial({ color: c })) : new THREE.MeshLambertMaterial({ color: c });
   if (m.dispose) m.dispose();
   return (cpMats[m.name] = out);
 }
@@ -1503,7 +1513,7 @@ var SC = {}, SC_FILES = ["nest_gnarl", "nest_cinderwisp", "nest_mothwitch", "nes
   "tool_rack", "parts_shelf", "lumber_pile", "workbench", "door_build", "grindstone", "gear_crate", "mine_casings", /* the Workshop's by tools/blender/workshop.py */
   "ossuary", "wall_tomb", "dead_tree", "headstone_round", "headstone_lean", "cross_stone", "tomb_slab", "grave_mound", "open_grave", "coffin", "soul_lantern", /* the Graveyard's by tools/blender/graveyard.py */
   "temple_banner", "shrine_niche", "candle_rack", "prayer_mat", "incense_burner", "offering_table", "temple_column", "gong"]; /* the Temple's by tools/blender/temple.py */
-var scLit = new THREE.MeshLambertMaterial({ vertexColors: true }), scGlow = new THREE.MeshBasicMaterial({ vertexColors: true });
+var scLit = new THREE.MeshLambertMaterial({ vertexColors: true }), scGlow = glowCap(new THREE.MeshBasicMaterial({ vertexColors: true }));
 function scMerge(root) {
   var L = { lit: [], glow: [] }, out = {};
   root.updateMatrixWorld(true);
@@ -8436,6 +8446,7 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   rooms: function () { return compTiles.filter(function (l) { return l.length && room[l[0]]; }).map(function (l) { var x = 0, z = 0; l.forEach(function (t) { x += tcx(t); z += tcz(t); }); return { r: room[l[0]], name: ROOMS[room[l[0]]].name, tiles: l.length, tier: roomTier(l[0]), x: x / l.length, z: z / l.length }; }); },
   gpu: function () { return { ext: !!GT.ext, ms: GT.ms }; },
   chunking: function (on) { CHUNK_ON = !!on; return CHUNK_ON; },
+  glowCap: function (v) { GLOW_CAP = v; scene.traverse(function (o) { var m = o.material; if (m && m.customProgramCacheKey && String(m.customProgramCacheKey()).indexOf("glowcap") === 0) m.needsUpdate = true; }); scGlow.needsUpdate = true; return GLOW_CAP; },
   chunks: function () { /* terrain blocks: per source mesh, its instances, its blocks and how many of those the camera sees */
     var fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     return CHUNKED.map(function (m) { var ch = m.userData.chunks.filter(Boolean), inV = ch.filter(function (c) { return c.count && fr.intersectsObject(c); });
@@ -8474,6 +8485,10 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   giveGold: function (a) { return addGoldAny(a); },
   setRaid: function (t) { raidT = t; },
   ents: function () { return ents; },
+  probe: function (px, py) { /* what is drawn at a screen pixel: object name, material type and colour */
+    var rc = new THREE.Raycaster(), v = new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1); rc.setFromCamera(v, camera);
+    return rc.intersectObjects(scene.children, true).slice(0, 4).map(function (h) { var m = h.object.material; return { name: h.object.name, parent: h.object.parent && h.object.parent.name, type: m && m.type, col: m && m.color && m.color.getHexString(), vc: !!(m && m.vertexColors), d: +h.distance.toFixed(2), glowcap: !!(m && m.customProgramCacheKey && String(m.customProgramCacheKey()).indexOf("glowcap") === 0), layer: h.object.layers.mask }; });
+  },
   info: function (e, n) { if (e || n >= 0) openInfo(e || null, e ? -1 : n); return { open: !infoEl.hidden, e: INFO.e && INFO.e.type, n: INFO.n, follow: INFO.follow && INFO.follow.type, drag: drag && drag.kind, tool: tool }; },
   heart: function () { return heart; }, fortAll: function () { var c = 0; for (var n = 0; n < N; n++) { if (tiles[n] !== T_ROCK && tiles[n] !== T_GOLD) continue; var x = n % W, y = (n / W) | 0; if (DIRS.some(function (d) { var m = (y + d[1]) * W + x + d[0]; return inb(x + d[0], y + d[1]) && tiles[m] === T_FLOOR; })) { fort[n] = 1; c++; } } wallDirty = true; return c; },
   win: function () { endGame(true); }, lose: function () { heart.hp = 0; }, mode: function () { return { mode: mode, run: run, cfg: cfg, meta: meta, screen: screenName }; }, acts: ACTS,
