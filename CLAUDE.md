@@ -224,6 +224,7 @@ These notes hand the project over from a long claude.ai chat, so a new session c
   - **Heroes' gate:** the veil uses `VEIL_FS`, and `veilU.uW` ripples harder as a raid nears.
   - **Sun Altar:** `RAYS_FS` draws its light shafts. When it falls, `altarBlast` fires, and the win screen waits for `altarBoom` to fade (about a second).
   - **Lava and water:** these are now `ShaderMaterial`s (`LAVA_FS` and `WATER_FS`, built with `liqMat`, with fog). They sample world position, so the flow runs seamlessly across instanced tiles.
+- **Flames (PC, December 2026):** candle, brazier and torch flames (`flameList`, drawn by `imFlame`) are camera-facing quads with a noise flame shader (`flameInstMat`, `FLAME_CORE_GLSL`: two rising noise layers, a hot core, additive) instead of orange cones. Each flame flickers on the GPU from its index (`FLICK`), and the torch light standing at it uses the same formula (`flameFlick`), so light and flame pulse together. Flames within 14 tiles of the camera shed rising embers (`spark`, from `updateAtmos`). The fire's own flame (`FLAME_FS`) uses the same shape in two layers. Centerpieces: `cpFlames` swaps a model's upright warm glowing part under a `flick` node for a shader flame (flat coals and green or teal glows stay as meshes); `__ed.cpFlames()` lists what it found. Not swapped yet: the Temple's Grand braziers (not under a flick node).
 - Debug hooks:
   - `__ed.portalFx(open)`
   - `__ed.shock(...)`

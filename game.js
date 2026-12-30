@@ -1287,7 +1287,33 @@ var imCoin = inst(gPile, goldMat, N, false), imStraw = inst(gSphLo, lam(0xa68a4c
 var imHenS = inst(gSphLo, new THREE.MeshLambertMaterial({ vertexColors: true }), N, false), imPigS = inst(gSphLo, new THREE.MeshLambertMaterial({ vertexColors: true }), N, false);
 var imHen = inst(gSphLo, lam(0xefe8dc), N, false), imHenHead = inst(gSphLo, lam(0xefe8dc), N, false), imComb = inst(gBoxC, lam(0xd23a2a), N, false);
 var imLectern = inst(gBox, lam(0x5a3d26), N, false), imBook = inst(gBox, lam(0xffffff), N, true);
-var imCandle = inst(gCylB, lam(0xeee0c0), N * 2, false), imFlame = inst(gConeB, bas(0xffb347, true), N * 2, false);
+/* PC flames: every candle, brazier and torch flame is a camera-facing quad (one InstancedMesh) drawn by a noise flame
+   shader: two layers of rising noise, a hot core, soft edges, additive. Each flame's flicker is worked out on the GPU from
+   its index (FLICK), and the torch light standing at a flame uses the same formula (flameFlick), so they pulse together. */
+var FLICK = "0.85 + 0.15 * sin(T * 11.0 + S * 2.3) + 0.08 * sin(T * 23.0 + S)";
+function flameFlick(t, i) { return 0.85 + 0.15 * Math.sin(t * 11 + i * 2.3) + 0.08 * Math.sin(t * 23 + i); }
+var FLAME_CORE_GLSL = "vec2 flameShape(vec2 p, float t, float sd){ float x = (p.x - 0.5) * 2.0;\n" +
+  " float n = fbm(vec2(x * 1.8 + sd, p.y * 2.6 - t * 3.0)), n2 = fbm(vec2(x * 3.6 - sd * 1.7, p.y * 5.2 - t * 4.6));\n" +
+  " float w = pow(1.0 - p.y, 0.9) * 0.8 + 0.08, xd = abs(x + (n - 0.5) * 0.6 * p.y + (n2 - 0.5) * 0.12);\n" +
+  " float sh = 1.0 - smoothstep(w * 0.3, w, xd);\n" +
+  " sh *= smoothstep(0.0, 0.12, p.y) * (1.0 - smoothstep(0.42 + n * 0.38, 0.97, p.y)) * (0.72 + 0.55 * n2);\n" +
+  " return vec2(sh, clamp(sh * (1.0 - smoothstep(0.0, 0.5, p.y + xd * 0.85)) * 1.4, 0.0, 1.0)); }\n" +
+  "vec3 flameCol(vec2 p, float t, float sd, float fl){ vec2 f = flameShape(p, t, sd);\n" +
+  " vec3 c = mix(vec3(0.85, 0.18, 0.02), vec3(1.0, 0.55, 0.14), smoothstep(0.0, 0.55, f.x));\n" +
+  " c = mix(c, vec3(1.0, 0.88, 0.58), f.y); return c * f.x * fl; }\n";
+function flameInstMat(sp) {
+  return new THREE.ShaderMaterial({ uniforms: { uT: fxU.uT, uSP: { value: sp ? 1 : 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: "uniform float uT, uSP; varying vec2 vUv; varying float vSd, vFl;\n" +
+      "void main(){ vUv = uv; mat4 im = instanceMatrix; float ms = length(modelMatrix[0].xyz), sx = length(im[0].xyz) * ms, sy = length(im[1].xyz) * ms;\n" +
+      " vec3 c = (modelMatrix * vec4(im[3].xyz, 1.0)).xyz;\n" +
+      " float S = float(gl_InstanceID) + uSP * floor(c.x * 3.1 + c.z * 1.7), T = uT; float fl = " + FLICK + "; vSd = fract(S * 0.618) * 9.0; vFl = fl;\n" +
+      "  vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); r.y = 0.0; r = normalize(r + vec3(1e-5, 0.0, 0.0));\n" +
+      " vec3 wp = c + r * position.x * sx * 2.4 + vec3(0.0, position.y * sy * 1.2 * (0.88 + 0.16 * fl) - sy * 0.08, 0.0);\n" +
+      " gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0); }",
+    fragmentShader: "uniform float uT; varying vec2 vUv; varying float vSd, vFl;\n" + NOISE_GLSL + FLAME_CORE_GLSL +
+      "void main(){ gl_FragColor = vec4(flameCol(vUv, uT + vSd * 7.13, vSd, vFl) * 1.15, 1.0); }" });
+}
+var imCandle = inst(gCylB, lam(0xeee0c0), N * 2, false), imFlame = inst(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), flameInstMat(), N * 2, false); imFlame.userData.noCast = true; imFlame.renderOrder = 5;
 var imPost = inst(gCylB, lam(0x6b4a2b), N, false), imBar = inst(gBoxC, lam(0x6b4a2b), N, false), imDummyHead = inst(gSphLo, lam(0xb89a5a), N, false);
 var imBrazier = inst(gCylB, lam(0x3a3230), N, false);
 var imBars = inst(gCylB, lam(0x55595f), N * 4, false), imAnvil = inst(gBox, lam(0x2e2f33), N, false);
@@ -1468,7 +1494,7 @@ function loadCenterpieceModels(loader) {
     loader.load(MODEL_BASE + "sculta/cp_" + CP_FILES[r] + ".glb", function (g) {
       try {
         g.scene.traverse(function (o) { if (o.isMesh) { o.material = cpMat(o.material); } });
-        MODELS.cp[r] = cpBake(g.scene); floorDirty = true;
+        MODELS.cp[r] = cpBake(g.scene); try { cpFlames(MODELS.cp[r], CP_FILES[r]); } catch (e) { console.warn("cp flames " + r + ": " + e); } floorDirty = true;
       } catch (e) {}
       MODELS.loaded++;
     }, undefined, function () { MODELS.loaded++; });
@@ -1576,6 +1602,29 @@ function loadScModels(loader) {
       try { SC[k] = scMerge(g.scene); scApply(k); } catch (e) { console.warn("model " + k + ": " + e.message); }
       MODELS.loaded++;
     }, undefined, function () { MODELS.loaded++; });
+  });
+}
+/* PC: a centerpiece's modelled flame (a glowing, upright part under a flick node) becomes a shader flame. */
+var cpFlameMat = null, CPF = [];
+function cpFlames(root, key) {
+  var bb = new THREE.Box3(), sz = new THREE.Vector3(), ce = new THREE.Vector3(), swap = [];
+  root.traverse(function (o) {
+    var a = CP_ANIM[o.name.replace(/_\d+$/, "")]; if (!a || a[0] !== "flick") return;
+    o.children.forEach(function (c) {
+      if (!c.isMesh || !c.material || !c.material.isMeshBasicMaterial) return;
+      var col = c.material.color; if (col.r < 0.5 || col.r < col.b) return; /* flames are warm; green soul-light and teal stay as they are */
+      c.geometry.computeBoundingBox(); bb.copy(c.geometry.boundingBox); bb.getSize(sz); bb.getCenter(ce);
+      var w = Math.max(sz.x, sz.z), h = sz.y; /* the model is Y up here */
+      CPF.push([key, o.name, +w.toFixed(3), +h.toFixed(3)]);
+      if (h < 0.06 || h < w * 0.55) return; /* flat coals and embers keep their mesh */
+      swap.push([o, c, ce.x, bb.min.y, ce.z, w, h]);
+    });
+  });
+  swap.forEach(function (q) {
+    var o = q[0], c = q[1]; c.visible = false;
+    var f = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), cpFlameMat || (cpFlameMat = flameInstMat(true)), 1);
+    var m4 = new THREE.Matrix4().compose(new THREE.Vector3(q[2], q[3], q[4]), new THREE.Quaternion(), new THREE.Vector3(q[5] * 0.62, q[6] * 0.95, q[5] * 0.62));
+    f.setMatrixAt(0, m4); f.frustumCulled = false; f.userData.noCast = true; f.renderOrder = 5; o.add(f);
   });
 }
 function cpFromModel(g, M, r, tier, k) {
@@ -2800,12 +2849,11 @@ function updateShocks(dt) {
   }
 }
 /* The fire: a billboard flame shader wrapped round the crystal. It burns brighter with the fire's health and flares when hit. */
-var FLAME_FS = "uniform float uT, uI; uniform vec3 uC1, uC2; varying vec2 vUv;\n" + NOISE_GLSL +
-  "void main(){ vec2 p = vUv; float x = (p.x - 0.5) * 2.0; float n = fbm(vec2(x * 2.0, p.y * 3.0 - uT * 2.4));\n" +
-  " float w = pow(1.0 - p.y, 0.8) * 0.85 + 0.1; float shape = 1.0 - smoothstep(w * 0.45, w, abs(x + (n - 0.5) * 0.6 * p.y));\n" +
-  " shape *= smoothstep(0.0, 0.1, p.y) * (1.0 - smoothstep(0.5 + n * 0.4, 1.0, p.y));\n" +
-  " float core = shape * (1.0 - smoothstep(0.0, 0.55, p.y + abs(x) * 0.9));\n" +
-  " gl_FragColor = vec4(mix(uC1, uC2, core) * shape * uI, 1.0); }";
+var FLAME_FS = "uniform float uT, uI; uniform vec3 uC1, uC2; varying vec2 vUv;\n" + NOISE_GLSL + FLAME_CORE_GLSL +
+  "void main(){ vec2 f = flameShape(vUv, uT * 0.8, 3.1), g = flameShape(vec2(vUv.x * 1.25 - 0.125, vUv.y * 1.15), uT * 1.1 + 4.0, 7.7);\n" +
+  " float sh = max(f.x, g.x * 0.8), core = max(f.y, g.y * 0.7);\n" +
+  " vec3 c = mix(uC1 * 0.75, uC1, smoothstep(0.0, 0.5, sh)); c = mix(c, uC2, core);\n" +
+  " gl_FragColor = vec4(c * sh * uI, 1.0); }";
 function makeFlame(parent, c1, c2) {
   var u = { uT: fxU.uT, uI: { value: 1 }, uC1: { value: new THREE.Color(c1) }, uC2: { value: new THREE.Color(c2) } };
   var m = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.7).translate(0, 0.85, 0), fxMat(FX_VS, FLAME_FS, u, THREE.DoubleSide));
@@ -6404,7 +6452,7 @@ function animateWorld(t, dt) {
   var nOld = useH ? 0 : henList.length;
   fin(imHen, nOld); fin(imHenHead, nOld); fin(imComb, nOld); fin(imHenS, nh); fin(imPigS, np);
   for (i = 0; i < flameList.length; i++) {
-    var f = flameList[i], s = f[3] * (1 + 0.22 * Math.sin(t * 13 + i * 1.7));
+    var f = flameList[i], s = f[3];
     put(imFlame, i, f[0], f[1], f[2], s * 0.55, s * 1.7, s * 0.55);
   }
   fin(imFlame, flameList.length);
@@ -6440,7 +6488,8 @@ function updateAtmos(t, dt) {
   for (i = 0; i < flameList.length; i++) { f = flameList[i]; var d = (f[0] - tx) * (f[0] - tx) + (f[2] - tz) * (f[2] - tz); if (d < 420 && (!cfg.fog || seen(ti({ x: f[0], z: f[2] })))) nearFlames.push([d, f, i]); }
   nearFlames.sort(function (a, b) { return a[0] - b[0]; });
   var li = 0;
-  for (i = 0; i < nearFlames.length && li < torchPool.length; i++) { f = nearFlames[i][1]; if (f[3] < 0.07) continue; var L = torchPool[li++], fl = 0.85 + 0.15 * Math.sin(t * 11 + i * 2.3) + 0.08 * Math.sin(t * 23 + i); L.position.set(f[0], f[1] + 0.2, f[2]); L.intensity = (f[3] > 0.1 ? 1.5 : 1.05) * fl; L.distance = f[3] > 0.1 ? 5.2 : 4.2; }
+  for (i = 0; i < nearFlames.length && li < torchPool.length; i++) { f = nearFlames[i][1]; if (f[3] < 0.07) continue; var L = torchPool[li++], fl = flameFlick(fxU.uT.value, nearFlames[i][2]);
+    if (!paused && nearFlames[i][0] < 196 && Math.random() < 0.9 * dt * Math.min(1, f[3] * 8)) spark(f[0] + (Math.random() - 0.5) * f[3] * 0.6, f[1] + f[3] * 1.6, f[2] + (Math.random() - 0.5) * f[3] * 0.6, (Math.random() - 0.5) * 0.12, 0.35 + Math.random() * 0.4, (Math.random() - 0.5) * 0.12, Math.random() < 0.5 ? 0xff7a2a : 0xffb050, 0.9 + Math.random() * 0.8, 0.012 + f[3] * 0.08, -0.05); L.position.set(f[0], f[1] + 0.2, f[2]); L.intensity = (f[3] > 0.1 ? 1.5 : 1.05) * fl; L.distance = f[3] > 0.1 ? 5.2 : 4.2; }
   for (; li < torchPool.length; li++) torchPool[li].intensity = 0;
   for (i = 0; i < glowPool.length; i++) {
     var sp = glowPool[i]; if (i >= nearFlames.length) { sp.visible = false; continue; }
@@ -8485,6 +8534,7 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   giveGold: function (a) { return addGoldAny(a); },
   setRaid: function (t) { raidT = t; },
   ents: function () { return ents; },
+  cpFlames: function () { return CPF; },
   probe: function (px, py) { /* what is drawn at a screen pixel: object name, material type and colour */
     var rc = new THREE.Raycaster(), v = new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1); rc.setFromCamera(v, camera);
     return rc.intersectObjects(scene.children, true).slice(0, 4).map(function (h) { var m = h.object.material; return { name: h.object.name, parent: h.object.parent && h.object.parent.name, type: m && m.type, col: m && m.color && m.color.getHexString(), vc: !!(m && m.vertexColors), d: +h.distance.toFixed(2), glowcap: !!(m && m.customProgramCacheKey && String(m.customProgramCacheKey()).indexOf("glowcap") === 0), layer: h.object.layers.mask }; });
