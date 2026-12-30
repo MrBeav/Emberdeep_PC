@@ -434,6 +434,10 @@ button.choice:hover { border-color: var(--ember); box-shadow: var(--carve), inse
 .mm-panel { margin-top: auto; background: var(--rivets), var(--slab); border: 2px solid var(--rim); border-radius: 12px; box-shadow: var(--bevel), var(--drop); padding: 14px; }
 .mm-panel .menu-list { margin: 0; max-width: none; }
 .mm-fs { position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
+/* The studio's logo, bottom right of the main menu and the loading screen. */
+.studio { position: fixed; z-index: 1; right: 28px; bottom: 24px; display: flex; align-items: center; gap: 14px; zoom: var(--ui, 1); pointer-events: none; text-align: left; color: #efe4d2; font: 700 20px/1.1 var(--font-ui); text-shadow: 0 1px 3px #000, 0 0 12px #000; }
+.studio img { width: 92px; height: 92px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0, 0, 0, .6); }
+#menuOv:not(.live) > .studio { display: none; }
 .fsbtn svg { width: 22px; height: 22px; } .rbtn[hidden] { display: none !important; }
 @media (min-aspect-ratio: 1/1) { #menuSheet.mainmenu { margin: 0 auto 0 4vw; } }
 
@@ -712,8 +716,8 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
       <div class="vw-row" id="vwActs"></div>
     </div>
   </div>
-  <div id="menuOv" class="overlay" hidden><div class="sheet" id="menuSheet" role="dialog" aria-modal="true" aria-label="Menu"></div></div>
-  <div id="loading"><div class="ld-title">Emberdeep</div><div id="ldBar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="ldFill"></div></div><div class="ld-row"><span id="ldMsg">Loading</span><span id="ldPct">0%</span></div><div id="ldTip"></div></div>
+  <div id="menuOv" class="overlay" hidden><div class="sheet" id="menuSheet" role="dialog" aria-modal="true" aria-label="Menu"></div><div class="studio"><img src="assets/studio-logo.png" alt=""><span>Bucktooth<br>Beaver Games</span></div></div>
+  <div id="loading"><div class="ld-title">Emberdeep</div><div id="ldBar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="ldFill"></div></div><div class="ld-row"><span id="ldMsg">Loading</span><span id="ldPct">0%</span></div><div id="ldTip"></div><div class="studio"><img src="assets/studio-logo.png" alt=""><span>Bucktooth<br>Beaver Games</span></div></div>
 </div>
 
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/" } }</script>
