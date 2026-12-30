@@ -1120,7 +1120,7 @@ var imCap = inst(gBox, lam(0x4a4440), N * 2, true), imOwn = inst(gBoxW, addWarp(
 
 var fogMul = 1;
 function tint(m, i, r, g, b) { tmpC.setRGB(r * fogMul, g * fogMul, b * fogMul); m.setColorAt(i, tmpC); }
-function fin(m, c) { m.count = c; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+function fin(m, c) { m.count = c; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.userData.chunked) chunkSplit(m); }
 
 var imRubble = inst(gIco, rockMat, N * 3, true), imFort = inst(gBoxW, fortMat, N * 8, true), imNuggetDim = inst(gOct, lam(0x7a5a18), N * 3, false), imFog = inst(gBox, new THREE.MeshBasicMaterial({ color: 0xffffff }), N, true), imRock = inst(gBoxW, rockWallMat, N, true), imRockTop = inst(gTopW, rockWallMat, N, true), imBrick = inst(gBox, fortMat, N, true), imBed = inst(gBox, bedMat, N, false);
 var roomFloorTex = mkTex(128, function (c, s) {
@@ -5603,7 +5603,7 @@ function focusOn(x, z) { if (!isFinite(x) || !isFinite(z)) return; cam.tx = x; c
 function resize() {
   vw = Math.max(1, cv.clientWidth); vh = Math.max(1, cv.clientHeight); aspect = vw / vh;
   renderer.setSize(vw, vh, false); camera.aspect = aspect; camera.updateProjectionMatrix();
-  if (GFX.composer) { var pr0 = renderer.getPixelRatio(); GFX.composer.setPixelRatio(pr0); GFX.composer.setSize(vw, vh); GFX.sceneRT.setSize(Math.max(1, Math.round(vw * pr0)), Math.max(1, Math.round(vh * pr0))); }
+  if (GFX.composer) { var pr0 = renderer.getPixelRatio(); GFX.composer.setPixelRatio(pr0); GFX.composer.setSize(vw, vh); GFX.sceneRT.setSize(Math.max(1, Math.round(vw * pr0)), Math.max(1, Math.round(vh * pr0))); pcHalfSize(Math.round(vw * pr0), Math.round(vh * pr0)); }
   if (VW) { VW.cam.aspect = aspect; VW.cam.updateProjectionMatrix(); }
   if (typeof pcLayout === "function") pcLayout();
 }
@@ -6691,6 +6691,53 @@ function applyOpts() {
   reduceMotion = sysReduce || opts.particles === "low";
   hintEl.hidden = !opts.hints;
 }
+/* ---- terrain chunks ----
+   The terrain's instanced meshes (rock, walls, floors, fog, rubble, gold...) each held every tile of
+   the 72 x 72 map, so all of it was drawn every frame, and again into every face of every point-light
+   shadow. Each one is still filled exactly as before; after it is filled (fin), chunkSplit copies its
+   instances into one InstancedMesh per 16 x 16-tile block with real bounds, so the camera and each
+   light's shadow only draw the blocks they can see. The full mesh stays as the source of truth but is
+   on no layer, so it is never drawn. pcChunkSync keeps each block's geometry, material and shadow
+   flags the same as its source's (models swap geometries in later, and gfxScan sets shadow flags). */
+var CHUNK = 16, CHUNKED = [imCap, imOwn, imRubble, imFort, imNuggetDim, imFog, imRock, imRockTop, imBrick, imBed, imRoomFloor, imTrim, imFloor, imEmber, imLava, imWater, imMark, imNugget, imGem, imFogHalf];
+CHUNKED.forEach(function (m) { m.userData.chunked = true; m.userData.chunks = []; m.layers.disableAll(); if (m.count) chunkSplit(m); });
+function chunkSplit(m) {
+  var nx = Math.ceil(W / CHUNK), nz = Math.ceil(H / CHUNK), nC = nx * nz, ch = m.userData.chunks;
+  var a = m.instanceMatrix.array, col = m.instanceColor ? m.instanceColor.array : null, n = m.count, i, k;
+  var cnt = new Int32Array(nC), idx = new Int32Array(n);
+  for (i = 0; i < n; i++) {
+    var cx = Math.min(nx - 1, Math.max(0, Math.floor(a[i * 16 + 12] / CHUNK))), cz = Math.min(nz - 1, Math.max(0, Math.floor(a[i * 16 + 14] / CHUNK)));
+    k = cz * nx + cx; idx[i] = k; cnt[k]++;
+  }
+  for (k = 0; k < nC; k++) {
+    var c = ch[k];
+    if (cnt[k] === 0) { if (c) c.count = 0; continue; }
+    if (!c || c.instanceMatrix.count < cnt[k]) {
+      if (c) { scene.remove(c); c.dispose(); }
+      var cap = Math.max(64, Math.ceil(cnt[k] * 1.5));
+      c = ch[k] = new THREE.InstancedMesh(m.geometry, m.material, cap);
+      if (col) c.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      var bx = (k % nx), bz = Math.floor(k / nx);
+      c.boundingSphere = new THREE.Sphere(new THREE.Vector3((bx + 0.5) * CHUNK, 1, (bz + 0.5) * CHUNK), CHUNK * 0.75 + 3);
+      c.frustumCulled = true; c.userData.chunkOf = m; scene.add(c); chunkCopy(m, c);
+    }
+    c.count = 0;
+  }
+  for (i = 0; i < n; i++) {
+    c = ch[idx[i]]; var j = c.count++;
+    c.instanceMatrix.array.set(a.subarray(i * 16, i * 16 + 16), j * 16);
+    if (col) c.instanceColor.array.set(col.subarray(i * 3, i * 3 + 3), j * 3);
+  }
+  for (k = 0; k < nC; k++) if (ch[k] && cnt[k]) { ch[k].instanceMatrix.needsUpdate = true; if (col) ch[k].instanceColor.needsUpdate = true; }
+}
+var CHUNK_ON = true;
+function chunkCopy(m, c) {
+  c.geometry = m.geometry; c.material = m.material; c.visible = m.visible && CHUNK_ON; c.renderOrder = m.renderOrder;
+  c.castShadow = m.castShadow && !m.userData.noCast; c.receiveShadow = m.receiveShadow;
+  c.customDepthMaterial = m.customDepthMaterial; c.customDistanceMaterial = m.customDistanceMaterial;
+}
+function pcChunkSync() { CHUNKED.forEach(function (m) { if (CHUNK_ON) m.layers.disableAll(); else m.layers.enableAll(); m.userData.chunks.forEach(function (c) { if (c) chunkCopy(m, c); }); }); }
+
 /* =========================================================
    PC graphics (Emberdeep PC). Every frame goes through one HDR pipeline:
      scene (half-float, MSAA, depth texture)
@@ -6820,28 +6867,50 @@ function pcShadowTick() {
 
 /* ---- post-processing shaders ---- */
 var HAZE_N = 14;
-var HAZE_SHADER = {
-  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() },
-    lPos: { value: [] }, lCol: { value: [] }, lN: { value: 0 }, density: { value: 0.03 }, uT: fxU.uT },
-  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+/* Light haze runs at half resolution (it is soft, and it was the costliest pass after the shadows):
+   HAZE_GEN writes the in-scattered light plus the ray's length into a half-size target, and HAZE_MIX
+   adds it back at full size, weighting the four nearest half-size samples by how close their ray
+   length is to this pixel's, so the glow doesn't bleed across the edge of a wall. */
+var HAZE_RAY = [
+  "vec3 hzRay(vec2 uv, float d, out float L) {",
+  "  vec4 vp = projInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vp.xyz /= vp.w;",
+  "  vec3 wp = (camWorld * vec4(vp.xyz, 1.0)).xyz; vec3 rd = wp - camPos; L = length(rd); return rd / max(L, 1e-4); }"].join("\n");
+var HAZE_GEN = {
+  uniforms: { tDepth: { value: null }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() },
+    lPos: { value: [] }, lCol: { value: [] }, lN: { value: 0 }, density: { value: 0.011 }, uT: fxU.uT },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
   fragmentShader: [
     "#define HN " + HAZE_N,
-    "uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform mat4 projInv; uniform mat4 camWorld; uniform vec3 camPos;",
+    "uniform sampler2D tDepth; uniform mat4 projInv; uniform mat4 camWorld; uniform vec3 camPos;",
     "uniform vec3 lPos[HN]; uniform vec4 lCol[HN]; uniform int lN; uniform float density; uniform float uT; varying vec2 vUv;",
-    NOISE_GLSL,
+    NOISE_GLSL, HAZE_RAY,
     "void main(){",
-    "  vec4 c = texture2D(tDiffuse, vUv); float d = texture2D(tDepth, vUv).x;",
-    "  vec4 vp = projInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vp.xyz /= vp.w;",
-    "  vec3 wp = (camWorld * vec4(vp.xyz, 1.0)).xyz; vec3 rd = wp - camPos; float L = length(rd); rd /= L; L = min(L, 70.0);",
+    "  float L; vec3 rd = hzRay(vUv, texture2D(tDepth, vUv).x, L); float Lc = min(L, 70.0);",
     "  vec3 acc = vec3(0.0);",
     "  for (int i = 0; i < HN; i++) { if (i >= lN) break;",
     "    vec3 q = lPos[i] - camPos; float b = dot(q, rd); float h = sqrt(max(dot(q, q) - b * b, 0.0)); h = max(h, 0.35);",
-    "    float I = (atan((L - b) / h) - atan(-b / h)) / h;",
+    "    float I = (atan((Lc - b) / h) - atan(-b / h)) / h;",
     "    float win = clamp(1.0 - h / lCol[i].w, 0.0, 1.0);",
-    "    vec3 mid = camPos + rd * clamp(b, 0.0, L);",
+    "    vec3 mid = camPos + rd * clamp(b, 0.0, Lc);",
     "    float dust = 0.7 + 0.6 * vn(mid.xz * 0.7 + vec2(uT * 0.12, mid.y * 1.3 - uT * 0.05));",
     "    acc += lCol[i].rgb * I * win * win * win * dust; }",
-    "  c.rgb += acc * density;",
+    "  gl_FragColor = vec4(acc * density, L); }"].join("\n")
+};
+var HAZE_MIX = {
+  uniforms: { tDiffuse: { value: null }, tHaze: { value: null }, tDepth: { value: null }, hRes: { value: new THREE.Vector2(1, 1) },
+    projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: [
+    "uniform sampler2D tDiffuse; uniform sampler2D tHaze; uniform sampler2D tDepth; uniform vec2 hRes; uniform mat4 projInv; uniform mat4 camWorld; uniform vec3 camPos; varying vec2 vUv;",
+    HAZE_RAY,
+    "void main(){",
+    "  vec4 c = texture2D(tDiffuse, vUv); float L; hzRay(vUv, texture2D(tDepth, vUv).x, L);",
+    "  vec2 hp = vUv * hRes - 0.5; vec2 f = fract(hp); vec2 b = (floor(hp) + 0.5) / hRes; vec2 t = 1.0 / hRes;",
+    "  vec3 sum = vec3(0.0); float ws = 0.0; float tol = 0.03 * L + 0.08;",
+    "  for (int j = 0; j < 4; j++) { vec2 o = vec2(float(j - (j / 2) * 2), float(j / 2));",
+    "    vec4 s = texture2D(tHaze, b + o * t); float wb = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);",
+    "    float w = wb * exp(-abs(s.a - L) / tol) + 1e-5 * wb; sum += s.rgb * w; ws += w; }",
+    "  c.rgb += sum / ws;",
     "  gl_FragColor = c; }"].join("\n")
 };
 var GRADE_SHADER = {
@@ -6861,6 +6930,29 @@ var GRADE_SHADER = {
     "  gl_FragColor = vec4(c, 1.0); }"].join("\n")
 };
 
+/* ---- GPU timings (frame meter): one timer query per stage of the frame, read back a few frames later ---- */
+var GT = { gl: renderer.getContext(), ext: null, pend: [], ms: {}, order: [] };
+GT.ext = GT.gl.getExtension("EXT_disjoint_timer_query_webgl2");
+function gtOn() { return !!(GT.ext && opts.fps); }
+function gtWrap(name, fn) {
+  if (!gtOn()) return fn();
+  var gl = GT.gl, q = gl.createQuery(); gl.beginQuery(GT.ext.TIME_ELAPSED_EXT, q);
+  try { return fn(); } finally { gl.endQuery(GT.ext.TIME_ELAPSED_EXT); GT.pend.push([name, q]); if (GT.order.indexOf(name) < 0) GT.order.push(name); }
+}
+function gtPoll() {
+  if (!GT.ext) return; var gl = GT.gl, dis = gl.getParameter(GT.ext.GPU_DISJOINT_EXT);
+  GT.pend = GT.pend.filter(function (p) {
+    if (!gl.getQueryParameter(p[1], gl.QUERY_RESULT_AVAILABLE)) return true;
+    if (!dis) { var v = gl.getQueryParameter(p[1], gl.QUERY_RESULT) / 1e6; GT.ms[p[0]] = GT.ms[p[0]] == null ? v : GT.ms[p[0]] * 0.9 + v * 0.1; }
+    gl.deleteQuery(p[1]); return false;
+  });
+  if (GT.pend.length > 200) GT.pend.splice(0, GT.pend.length - 200);
+}
+function gtText() {
+  if (!GT.ext) return " · GPU timings not available in this browser";
+  var tot = 0, parts = GT.order.map(function (k) { var v = GT.ms[k] || 0; tot += v; return k + " " + v.toFixed(1); });
+  return "\nGPU " + tot.toFixed(1) + " ms: " + parts.join(" · ");
+}
 /* ---- composer ---- */
 function pcKey() { var c = opts.pc; return [c.aa, c.ao, c.bloom, c.haze, c.grade].join("|"); }
 function buildComposer() {
@@ -6876,7 +6968,7 @@ function buildComposer() {
   var rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: ms, depthTexture: dt });
   var comp = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false })), P = GFX.passes;
   comp.setPixelRatio(pr);
-  P.scene = new THREE.ShaderPass({ uniforms: { tScene: { value: null } }, vertexShader: HAZE_SHADER.vertexShader,
+  P.scene = new THREE.ShaderPass({ uniforms: { tScene: { value: null } }, vertexShader: HAZE_MIX.vertexShader,
     fragmentShader: "uniform sampler2D tScene; varying vec2 vUv; void main(){ vec4 c = texture2D(tScene, vUv); bvec4 bad = bvec4(isnan(c.r) || isinf(c.r), isnan(c.g) || isinf(c.g), isnan(c.b) || isinf(c.b), isnan(c.a) || isinf(c.a)); gl_FragColor = any(bad) ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 64.0); }" }, "tNone");
   /* the copy also drops NaN and infinite pixels and caps the rest: on an RTX 4070 (Direct3D 11) 8x MSAA
      left a few NaN pixels in the scene, and bloom smeared them into big black boxes */
@@ -6887,23 +6979,41 @@ function buildComposer() {
     P.ao.output = THREE.GTAOPass.OUTPUT.Default; P.ao.blendIntensity = c.ao === "high" ? 0.9 : 0.75;
     P.ao.updateGtaoMaterial({ radius: c.ao === "high" ? 0.55 : 0.4, distanceExponent: 1.6, thickness: 0.8, scale: 1.1, samples: c.ao === "high" ? 16 : 10, distanceFallOff: 1, screenSpaceRadius: false });
     P.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: c.ao === "high" ? 6 : 4, radiusExponent: 1, rings: 2, samples: c.ao === "high" ? 16 : 10 });
+    /* half resolution: its own targets and shader run at half size, the blend that applies it stays full size */
+    P.ao.setSize = (function (f) { return function (w, h) { f.call(this, Math.max(1, Math.ceil(w / 2)), Math.max(1, Math.ceil(h / 2))); }; })(P.ao.setSize);
     comp.addPass(P.ao);
   }
-  if (c.haze === "on") { P.haze = new THREE.ShaderPass(HAZE_SHADER); P.haze.uniforms.tDepth.value = dt; P.haze.uniforms.uT = fxU.uT; comp.addPass(P.haze); }
+  if (c.haze === "on") {
+    var hz = GFX.hz || (GFX.hz = { scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) });
+    if (hz.mesh) { hz.scene.remove(hz.mesh); hz.mesh.material.dispose(); }
+    var gm = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(HAZE_GEN.uniforms), vertexShader: HAZE_GEN.vertexShader, fragmentShader: HAZE_GEN.fragmentShader, depthTest: false, depthWrite: false });
+    gm.uniforms.uT = fxU.uT; gm.uniforms.tDepth.value = dt;
+    hz.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gm); hz.mesh.frustumCulled = false; hz.scene.add(hz.mesh);
+    if (hz.rt) hz.rt.dispose();
+    hz.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    P.hazeGen = gm;
+    P.haze = new THREE.ShaderPass(HAZE_MIX); P.haze.uniforms.tDepth.value = dt; P.haze.uniforms.tHaze.value = hz.rt.texture; comp.addPass(P.haze);
+  }
   if (c.bloom !== "off") {
     P.bloom = c.bloom === "strong" ? new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.52, 0.55, 0.82) : new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.4, 0.45, 0.86);
     comp.addPass(P.bloom);
   }
   if (c.grade === "on") { P.grade = new THREE.ShaderPass(GRADE_SHADER); P.grade.uniforms.uT = fxU.uT; comp.addPass(P.grade); }
   if (/s$/.test(c.aa) || c.aa === "smaa") { P.smaa = new THREE.SMAAPass(); comp.addPass(P.smaa); }
+  Object.keys(P).forEach(function (k) { var ps = P[k]; if (!ps || typeof ps.render !== "function") return; var f = ps.render; ps.render = function () { var a = arguments, me = this; return gtWrap(k, function () { return f.apply(me, a); }); }; });
   GFX.composer = comp; GFX.sceneRT = rt;
-  comp.setSize(vw, vh); rt.setSize(w, h);
+  comp.setSize(vw, vh); rt.setSize(w, h); pcHalfSize(w, h);
+}
+function pcHalfSize(w, h) {
+  var hz = GFX.hz; if (!hz || !hz.rt || !GFX.passes.haze) return;
+  var hw = Math.max(1, Math.ceil(w / 2)), hh = Math.max(1, Math.ceil(h / 2));
+  hz.rt.setSize(hw, hh); GFX.passes.haze.uniforms.hRes.value.set(hw, hh);
 }
 /* the lights that light the haze: nearest to where the camera looks */
 var hzV = new THREE.Vector3();
 function pcHazeTick() {
   var P = GFX.passes; if (!P.haze) return;
-  var u = P.haze.uniforms, tx = cam.tx, tz = cam.tz;
+  var u = P.hazeGen.uniforms, um = P.haze.uniforms, tx = cam.tx, tz = cam.tz;
   var L = GFX.lights.filter(function (l) { return l.visible && l.intensity > 0.02 && l.distance > 0; });
   L.sort(function (a, b) { return (Math.pow(a.position.x - tx, 2) + Math.pow(a.position.z - tz, 2)) - (Math.pow(b.position.x - tx, 2) + Math.pow(b.position.z - tz, 2)); });
   var n = Math.min(HAZE_N, L.length);
@@ -6913,6 +7023,7 @@ function pcHazeTick() {
   u.density.value = 0.011;
   camera.updateMatrixWorld();
   u.projInv.value.copy(camera.projectionMatrixInverse); u.camWorld.value.copy(camera.matrixWorld); u.camPos.value.setFromMatrixPosition(camera.matrixWorld);
+  um.projInv.value.copy(u.projInv.value); um.camWorld.value.copy(u.camWorld.value); um.camPos.value.copy(u.camPos.value);
 }
 
 /* Materials only rebuild their shader when flagged, so flag each one once per mode change.
@@ -6932,7 +7043,7 @@ function gfxScan() {
       var m = ms[i]; if (m.userData.gfx !== GFX.stamp) { m.userData.gfx = GFX.stamp; m.needsUpdate = true; }
       if (!m.userData.aniso) { m.userData.aniso = 1; ["map", "emissiveMap", "normalMap"].forEach(function (k) { if (m[k] && m[k].anisotropy < MAX_ANISO) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; } }); }
     }
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.chunkOf) return;
     var m0 = ms[0], lit = !m0.isMeshBasicMaterial && !m0.isShaderMaterial && !m0.transparent && m0.blending === THREE.NormalBlending;
     o.receiveShadow = sh && lit;
     o.castShadow = sh && lit && !o.userData.noCast && o.geometry !== gPlane && o.geometry !== gDisc && o.geometry !== gQuad;
@@ -6957,16 +7068,19 @@ function gfxRender(dt) {
   if (VW && VW.open) { vwTick(dt); renderer.render(VW.scene, VW.cam); return; }
   GFX.scanT -= dt; if (GFX.scanT <= 0) { GFX.scanT = 1; gfxScan(); }
   if (!GFX.composer) buildComposer();
-  pcShadowTick(); pcHazeTick();
+  pcChunkSync(); pcShadowTick(); pcHazeTick();
   var P = GFX.passes;
-  renderer.setRenderTarget(GFX.sceneRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  gtPoll();
+  renderer.setRenderTarget(GFX.sceneRT); gtWrap("scene+shadows", function () { renderer.render(scene, camera); });
+  if (P.haze) { renderer.setRenderTarget(GFX.hz.rt); gtWrap("haze", function () { renderer.render(GFX.hz.scene, GFX.hz.cam); }); }
+  renderer.setRenderTarget(null);
   if (P.grade) P.grade.uniforms.aspect.value = vw / vh;
   /* per-pixel light puts a light's full strength right under it, so the pale hero floors burned
      to white round the Sun Altar: draw those two lights a little weaker */
   PC_LIGHTS.forEach(function (q) { q[0].userData.i0 = q[0].intensity; q[0].intensity *= q[1]; });
   GFX.composer.render(dt);
   PC_LIGHTS.forEach(function (q) { q[0].intensity = q[0].userData.i0; });
-  var F = GFX.fps; F.n++; F.t += dt; if (F.t >= 0.5) { F.v = F.n / F.t; F.n = 0; F.t = 0; if (opts.fps) { var ri = renderer.info.render; fpsEl.textContent = Math.round(F.v) + " fps · " + ri.calls + " draws · " + (ri.triangles / 1e6).toFixed(2) + "M tris"; } }
+  var F = GFX.fps; F.n++; F.t += dt; if (F.t >= 0.5) { F.v = F.n / F.t; F.n = 0; F.t = 0; if (opts.fps) { var ri = renderer.info.render; fpsEl.textContent = Math.round(F.v) + " fps · " + ri.calls + " draws · " + (ri.triangles / 1e6).toFixed(2) + "M tris" + gtText(); } }
 }
 var PC_LIGHTS = [[altarLight, 0.45], [gateLight, 0.75]];
 var fpsEl = document.createElement("div"); fpsEl.id = "fpsMeter"; fpsEl.hidden = true; document.body.appendChild(fpsEl);
@@ -8267,6 +8381,13 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   shot: function (ax, az, bx, bz) { return clearShot(ax, az, bx, bz); }, xpNeed: xpNeed, projStats: function () { return PSTAT; }, shootAt: function (a, b) { spawnProj(entById[a], entById[b], 1, 0xffffff, 0); }, /* clear line for a projectile; XP per level */
   bits: function () { var c = {}; treasBits.forEach(function (b) { c[b[2]] = (c[b[2]] || 0) + 1; }); return c; }, /* counts of the shared room props, by model */
   rooms: function () { return compTiles.filter(function (l) { return l.length && room[l[0]]; }).map(function (l) { var x = 0, z = 0; l.forEach(function (t) { x += tcx(t); z += tcz(t); }); return { r: room[l[0]], name: ROOMS[room[l[0]]].name, tiles: l.length, tier: roomTier(l[0]), x: x / l.length, z: z / l.length }; }); },
+  gpu: function () { return { ext: !!GT.ext, ms: GT.ms }; },
+  chunking: function (on) { CHUNK_ON = !!on; return CHUNK_ON; },
+  chunks: function () { /* terrain blocks: per source mesh, its instances, its blocks and how many of those the camera sees */
+    var fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return CHUNKED.map(function (m) { var ch = m.userData.chunks.filter(Boolean), inV = ch.filter(function (c) { return c.count && fr.intersectsObject(c); });
+      return [m.geometry.type + ":" + (m.material.type || ""), m.count, m.layers.mask, ch.length, ch.reduce(function (a, c) { return a + c.count; }, 0), inV.length]; });
+  },
   nanCheck: function () { /* counts NaN / infinite pixels in the scene target (half floats) */
     var rt = GFX.sceneRT, w = rt.width, h = rt.height, buf = new Uint16Array(w * h * 4), bad = 0, big = 0;
     renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); renderer.setRenderTarget(null);
