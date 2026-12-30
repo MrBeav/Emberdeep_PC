@@ -6877,7 +6877,9 @@ function buildComposer() {
   var comp = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false })), P = GFX.passes;
   comp.setPixelRatio(pr);
   P.scene = new THREE.ShaderPass({ uniforms: { tScene: { value: null } }, vertexShader: HAZE_SHADER.vertexShader,
-    fragmentShader: "uniform sampler2D tScene; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tScene, vUv); }" }, "tNone");
+    fragmentShader: "uniform sampler2D tScene; varying vec2 vUv; void main(){ vec4 c = texture2D(tScene, vUv); bvec4 bad = bvec4(isnan(c.r) || isinf(c.r), isnan(c.g) || isinf(c.g), isnan(c.b) || isinf(c.b), isnan(c.a) || isinf(c.a)); gl_FragColor = any(bad) ? vec4(0.0, 0.0, 0.0, 1.0) : clamp(c, 0.0, 64.0); }" }, "tNone");
+  /* the copy also drops NaN and infinite pixels and caps the rest: on an RTX 4070 (Direct3D 11) 8x MSAA
+     left a few NaN pixels in the scene, and bloom smeared them into big black boxes */
   P.scene.uniforms.tScene.value = rt.texture; /* ShaderPass clones its uniforms, so textures and the shared clock are linked after */
   comp.addPass(P.scene);
   if (c.ao !== "off") {
@@ -8265,6 +8267,12 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   shot: function (ax, az, bx, bz) { return clearShot(ax, az, bx, bz); }, xpNeed: xpNeed, projStats: function () { return PSTAT; }, shootAt: function (a, b) { spawnProj(entById[a], entById[b], 1, 0xffffff, 0); }, /* clear line for a projectile; XP per level */
   bits: function () { var c = {}; treasBits.forEach(function (b) { c[b[2]] = (c[b[2]] || 0) + 1; }); return c; }, /* counts of the shared room props, by model */
   rooms: function () { return compTiles.filter(function (l) { return l.length && room[l[0]]; }).map(function (l) { var x = 0, z = 0; l.forEach(function (t) { x += tcx(t); z += tcz(t); }); return { r: room[l[0]], name: ROOMS[room[l[0]]].name, tiles: l.length, tier: roomTier(l[0]), x: x / l.length, z: z / l.length }; }); },
+  nanCheck: function () { /* counts NaN / infinite pixels in the scene target (half floats) */
+    var rt = GFX.sceneRT, w = rt.width, h = rt.height, buf = new Uint16Array(w * h * 4), bad = 0, big = 0;
+    renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); renderer.setRenderTarget(null);
+    for (var i = 0; i < buf.length; i++) { var e = (buf[i] >> 10) & 31; if (e === 31) bad++; else if (e >= 22) big++; }
+    return { w: w, h: h, samples: rt.samples, nanOrInf: bad, over64: big };
+  },
   hold: function (on) { GFX.hold = !!on; }, draw: function (n) { for (var i = 0; i < (n || 1); i++) { GFX.once = true; gfxRender(1 / 60); } var ri = renderer.info.render; return { calls: ri.calls, tris: ri.triangles }; },
   gfx: function (q, set) { if (q) { if (PC_PRESETS[q]) { opts.pcp = q; opts.pc = Object.assign({}, PC_PRESETS[q]); } if (set) { opts.pcp = "custom"; Object.assign(opts.pc, set); } saveOpts(); applyOpts(); } GFX.once = true; gfxRender(1 / 60); var ri = renderer.info.render; return { preset: opts.pcp, pc: opts.pc, ratio: renderer.getPixelRatio(), passes: Object.keys(GFX.passes), calls: ri.calls, tris: ri.triangles, programs: renderer.info.programs.length, shadows: renderer.shadowMap.enabled }; }, nests: function () { return Object.keys(nests).length; }, buildNest: buildNest,
   run: function (sec) { var steps = Math.round(sec / 0.05); for (var i = 0; i < steps && !gameOver; i++) simStep(0.05); },
