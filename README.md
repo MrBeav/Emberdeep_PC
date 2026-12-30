@@ -215,7 +215,11 @@ Volume, music and sound effects; creature models (New or Classic); hero models (
 Every letter, Shift and Alt key can be changed in Options > Controls.
 
 ## Saving
-The game autosaves every 15 seconds and when you leave the page. **Continue** on the main menu picks it up. There are also 3 manual save slots (Save game and Load game in the pause menu, Load game on the main menu). Online games save separately (see [Multiplayer](#multiplayer)).
+The game autosaves every 15 seconds and when you leave the page. **Continue** on the main menu picks it up. There are also 12 save slots, which you can name (Save game and Load game in the pause menu, Load game on the main menu).
+
+Starting, loading or leaving a game never throws away the one you were in: the last 5 go to **Earlier games** in the Load game menu. The Showcase and the AI duel don't touch your autosave. Abandoning a campaign run, or losing, still ends that game. Saves are kept in your browser on this PC, separate from the phone version's.
+
+ Online games save separately (see [Multiplayer](#multiplayer)).
 
 ## Tech
 `index.html`, `engine.js` and `game.js`, plus models in `assets/models/`. Uses [Three.js r187](https://threejs.org/) (MIT), included in `lib/three/` so nothing comes from a CDN, and PeerJS 1.5.4 for multiplayer, loaded only when you open Multiplayer. There is no build step. If the models can't load, the game falls back to its built-in shapes. Sound effects and music are synthesised in the browser.

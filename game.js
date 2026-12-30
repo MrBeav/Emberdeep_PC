@@ -43,8 +43,23 @@ function teamOf(o) { if (o.struct) return o.kind === "heart" ? "P" : o.kind === 
 function foreign(e) { return teamOf(e) !== MYTEAM; }
 var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 var DIG_TIME = [0, 1.6, 2.6, 3.4, 7, 0, 0];
-var HEART_STORE = 1500, TILE_STORE = 400, RUN_KEY = "emberdeep-run", META_KEY = "emberdeep-meta", OPT_KEY = "emberdeep-opts";
-var SAVE_KEY = "emberdeep-v3", HELP_KEY = "emberdeep-help-v1", MP_KEY = "emberdeep-mp-v1", mpGame = ""; /* mpGame: "vs" or "coop" while an online game is on this page; the host saves it to MP_KEY, apart from the solo save */
+var HEART_STORE = 1500, TILE_STORE = 400, RUN_KEY = "emberdeep-pc-run", META_KEY = "emberdeep-pc-meta", OPT_KEY = "emberdeep-pc-opts";
+/* The phone version is served from the same address, so browser storage is shared between the two: this one's keys start
+   "emberdeep-pc-". The first time it runs it copies what was there before (the phone version keeps its own). */
+(function () {
+  try {
+    if (localStorage.getItem("emberdeep-pc-from")) return;
+    var all = true;
+    [["emberdeep-v3", "emberdeep-pc-v3"], ["emberdeep-run", "emberdeep-pc-run"], ["emberdeep-meta", "emberdeep-pc-meta"], ["emberdeep-opts", "emberdeep-pc-opts"], ["emberdeep-help-v1", "emberdeep-pc-help-v1"], ["emberdeep-mp-v1", "emberdeep-pc-mp-v1"],
+      ["emberdeep-slot-1", "emberdeep-pc-slot-1"], ["emberdeep-slot-2", "emberdeep-pc-slot-2"], ["emberdeep-slot-3", "emberdeep-pc-slot-3"]].forEach(function (k) {
+      var v = localStorage.getItem(k[0]); if (v === null || localStorage.getItem(k[1]) !== null) return;
+      if (k[0] === "emberdeep-v3") { try { if (JSON.parse(v).cfg.showcase) return; } catch (e) {} } /* the Showcase no longer takes the save */
+      try { localStorage.setItem(k[1], v); } catch (e) { all = false; }
+    });
+    if (all) localStorage.setItem("emberdeep-pc-from", "1");
+  } catch (e) {}
+})();
+var SAVE_KEY = "emberdeep-pc-v3", HELP_KEY = "emberdeep-pc-help-v1", MP_KEY = "emberdeep-pc-mp-v1", mpGame = ""; /* mpGame: "vs" or "coop" while an online game is on this page; the host saves it to MP_KEY, apart from the solo save */
 var sysReduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches), reduceMotion = sysReduce;
 
 var ROOMS = [null,
@@ -5690,7 +5705,7 @@ function endGame(win) {
   if (NET.role === "host") { netSend({ t: "end", win: cfg.vs ? !win : win }); netClose(true); showScreen("mpEnd", win); return; }
   if (cfg.vs) { showScreen("mpEnd", win); return; }
   if (cfg.duel) { showScreen("duelEnd", win); return; } /* a film: the player's own save is untouched */
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  dropOwnSave();
   if (mode === "campaign" && run && freePlay) { showScreen("cleared"); return; }
   if (mode === "campaign" && run) { if (win) depthCleared(); else runOver(false); return; }
   showScreen("skEnd", win);
@@ -7028,6 +7043,29 @@ var DIFF = {
 };
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+/* Saves hold about 20 arrays with one number per tile, mostly long runs of the same value: written as [value, count, ...]
+   they shrink a lot, so many slots fit in the browser's storage. */
+function packSave(d) {
+  function pk(o) { var r = {}; for (var k in o) { var a = o[k]; if (Array.isArray(a) && a.length > 200 && a.every(function (v) { return typeof v === "number"; })) { var q = [], i = 0; while (i < a.length) { var j = i + 1; while (j < a.length && a[j] === a[i]) j++; q.push(a[i], j - i); i = j; } r[k] = q.length < a.length ? { rl: q } : a; } else r[k] = a; } return r; }
+  var out = pk(d); if (d.k2) out.k2 = pk(d.k2); return out;
+}
+function unpackSave(d) {
+  function un(o) { var r = {}; for (var k in o) { var a = o[k]; if (a && a.rl) { var q = []; for (var i = 0; i < a.rl.length; i += 2) for (var j = 0; j < a.rl[i + 1]; j++) q.push(a.rl[i]); r[k] = q; } else r[k] = a; } return r; }
+  if (!d) return d; var out = un(d); if (d.k2) out.k2 = un(d.k2); return out;
+}
+/* Each game has an id, so a save is never written over a different game without keeping that one: it moves to the last
+   EARLIER_N "earlier games" in the Load menu. */
+var gid = "", EARLIER_KEY = "emberdeep-pc-earlier-", EARLIER_N = 5, saveFailed = false;
+function gidOf(d) { return d.gid || "old" + d.seed; }
+function saveInfo(d, name) { return { when: Date.now(), name: name || "", label: saveLabel(d), cr: d.ents.filter(function (e) { return e.side === "cr"; }).length, data: packSave(d) }; }
+function stashSave() {
+  var d = unpackSave(readJSON(SAVE_KEY)); if (!d || !d.tiles || !d.cfg || d.cfg.showcase || d.cfg.tutorial || !(d.elapsed >= 30)) return;
+  var L = []; for (var i = 1; i <= EARLIER_N; i++) { var o = readJSON(EARLIER_KEY + i); if (o && o.data && !(gidOf(o.data) === gidOf(d) && o.data.elapsed <= d.elapsed)) L.push(o); }
+  L.unshift(saveInfo(d)); L.length = Math.min(L.length, EARLIER_N);
+  for (i = EARLIER_N; i >= 1; i--) if (L[i - 1]) { try { localStorage.setItem(EARLIER_KEY + i, JSON.stringify(L[i - 1])); } catch (e) { toast("This browser's storage is full, so an earlier game couldn't be kept. Delete some saves in Load game.", "warn"); return; } } else removeKey(EARLIER_KEY + i);
+}
+/* a finished or abandoned game takes its own autosave with it, never another game's */
+function dropOwnSave() { var d = readJSON(SAVE_KEY); if (d && gidOf(d) === gid) removeKey(SAVE_KEY); }
 function removeKey(k) { try { localStorage.removeItem(k); } catch (e) {} }
 function freshMeta() { return { shards: 0, up: {}, runs: 0, best: 0, wins: 0 }; }
 var meta = Object.assign(freshMeta(), readJSON(META_KEY) || {});
@@ -7584,7 +7622,7 @@ function campaignCfg() {
 }
 function startRun() {
   if (resizeTo(DEF_W, DEF_H, "newrun")) return;
-  removeKey(SAVE_KEY);
+  stashSave(); removeKey(SAVE_KEY);
   run = { depth: 1, node: "cavern", bargains: [], carry: [], gold: 0, shards: 0, kills: 0, stage: null };
   meta.runs++; saveMeta(); removeKey(RUN_KEY); beginDepth();
 }
@@ -7612,13 +7650,14 @@ function runOver(win) {
   if (win) meta.wins++;
   meta.best = Math.max(meta.best, win ? RUN_DEPTHS : run.depth - 1); saveMeta();
   var a = { win: win, depth: run.depth, shards: run.shards, kills: run.kills + (win ? 0 : kills), bargains: run.bargains.length };
-  removeKey(RUN_KEY); removeKey(SAVE_KEY); gameOver = true;
+  removeKey(RUN_KEY); dropOwnSave(); gameOver = true;
   showScreen("runOver", a);
 }
 function leaveGame() {
   $("confirm").hidden = true;
   if (NET.role) { netClose(); gameOver = true; ACTS.main(); return; }
-  gameOver = true; removeKey(SAVE_KEY);
+  if (mode !== "campaign" && !cfg.showcase && !cfg.duel) { save(); stashSave(); } /* it can still be picked up from Load game */
+  gameOver = true; dropOwnSave();
   if (mode === "campaign" && run) runOver(false); else ACTS.main();
 }
 function openPause() { if (mode === "none" || gameOver) return; showScreen("pause"); }
@@ -7840,7 +7879,7 @@ var SCREENS = {
   campaign: function () {
     var inRun = !!readJSON(RUN_KEY) || (function () { var d = readJSON(SAVE_KEY); return !!(d && d.mode === "campaign"); })();
     var h = '<div class="sheet-head"><div><h2>Campaign</h2><p>A run is ' + RUN_DEPTHS + " depths. Depths 1 to 4 are open caverns. From depth 5 water cuts through the rock, depth 7 is a keep surrounded by water, and the last depths are lava fields. Research bridges to cross them. Clear each depth by burning its Sun Altar or surviving 4 raids. Then pick a bargain and choose your next depth. Your best creatures and some gold come with you. The last depth is the Grand Cathedral, and only burning its altar will do.</p></div>" + shardsHtml(meta.shards) + "</div>";
-    h += '<div class="menu-list wide">' + (inRun ? '<button class="mbtn primary" data-act="continue">Continue run</button>' : "") +
+    h += '<div class="menu-list wide">' + (inRun ? '<button class="mbtn primary" data-act="continue" data-arg="run">Continue run</button>' : "") +
       '<button class="mbtn' + (inRun ? "" : " primary") + '" data-act="newrun">' + (inRun ? "Abandon it and start a new run" : "Start a run") + "</button></div>";
     h += '<h3>Keeper upgrades</h3><p class="dim-p">These last forever. You earn embershards for every depth you clear, even when the run ends badly.</p><div class="ups">';
     UPGRADES.forEach(function (u) {
@@ -7962,17 +8001,25 @@ var SCREENS = {
       '<div class="sheet-actions"><button class="btn-sec" data-act="main">Main menu</button><button class="btn-main" data-act="campaign">Spend embershards</button></div>';
   },
   slots: function (kind) {
-    var h = "<h2>" + (kind === "save" ? "Save game" : "Load game") + "</h2><p>" +
-      (kind === "save" ? "Pick a slot. Saves are kept in this browser on this device." : "Pick a save to carry on from. The game you're playing now will be replaced.") + '</p><div class="ups">';
-    for (var i = 1; i <= SLOTS; i++) {
-      var sl = readJSON(SLOT_KEY + i), info = sl ? sl.label + " · " + new Date(sl.when).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Empty";
+    var esc = function (t) { return escH(t).replace(/"/g, "&quot;"); };
+    function row(id, title, sl) {
+      var info = sl ? (sl.name ? sl.label + " · " : "") + (sl.cr != null ? sl.cr + (sl.cr === 1 ? " creature · " : " creatures · ") : "") + new Date(sl.when).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
       var main = kind === "save"
-        ? '<button data-act="saveSlot" data-arg="' + i + '">' + (pendingSlot === i ? "Overwrite?" : sl ? "Save over" : "Save") + "</button>"
-        : '<button data-act="loadSlot" data-arg="' + i + '"' + (sl ? "" : " disabled") + ">Load</button>";
-      h += '<div class="up"><div><b>Slot ' + i + "</b><span>" + info + "</span></div>" +
-        (sl ? '<button class="del" data-act="delSlot" data-arg="' + i + '" aria-label="Delete slot ' + i + '">' + (pendingDel === i ? "Sure?" : "Delete") + "</button>" : "") + main + "</div>";
+        ? '<button data-act="saveSlot" data-arg="' + id + '" aria-label="Save to slot ' + id + '">' + (pendingSlot === id ? "Overwrite?" : sl ? "Save over" : "Save") + "</button>"
+        : '<button data-act="loadSlot" data-arg="' + id + '"' + (sl ? "" : " disabled") + ' aria-label="Load ' + esc(title) + '">Load</button>';
+      return '<div class="up' + (sl ? "" : " empty") + '"><div><b>' + title + "</b>" + (info ? "<span>" + escH(info) + "</span>" : "") + "</div>" +
+        (sl ? '<button class="del" data-act="delSlot" data-arg="' + id + '" aria-label="Delete ' + esc(title) + '">' + (pendingDel === id ? "Sure?" : "Delete") + "</button>" : "") + main + "</div>";
     }
-    return h + '</div><div class="sheet-actions"><button class="btn-sec" data-act="slotsBack">Back</button></div>';
+    var h = "<h2>" + (kind === "save" ? "Save game" : "Load game") + "</h2><p>" + (kind === "save" ? "Pick a slot. Saves are kept in this browser on this PC." : "Pick a save to carry on from." + (hasSave() ? " The game you're in now moves to Earlier games, so you don't lose it." : "")) + "</p>" +
+      (kind === "save" ? '<div class="field"><label for="slotName">Name (optional)</label><input id="slotName" maxlength="40" autocomplete="off" value="' + esc(slotName) + '"></div>' : ""), any = false;
+    h += '<div class="ups slots">';
+    for (var i = 1; i <= SLOTS; i++) { var sl = readJSON(SLOT_KEY + i); if (kind === "load" && !sl) continue; any = true; h += row(String(i), i + ". " + escH(sl ? sl.name || sl.label : "Empty slot"), sl); }
+    h += "</div>" + (any ? "" : '<p class="dim-p">No saves yet. Open the menu while you play and choose Save game.</p>');
+    if (kind === "load") {
+      var e = ""; for (i = 1; i <= EARLIER_N; i++) { var o = readJSON(EARLIER_KEY + i); if (o) e += row("e" + i, escH(o.label), o); }
+      if (e) h += '<h3>Earlier games</h3><p class="dim-p">Kept by themselves when you start or load another game, or leave one. The oldest goes when there are more than ' + EARLIER_N + '.</p><div class="ups slots">' + e + "</div>";
+    }
+    return h + '<div class="sheet-actions"><button class="btn-sec" data-act="slotsBack">Back</button></div>';
   },
   skEnd: function (win) {
     return endEmblem(win) + "<h2>" + (win ? (cfg.opp === "rival" ? "The rival falls" : cfg.opp === "both" ? "Victory in the deep" : "The altar burns") : "Your fire has been extinguished") + "</h2><p>" +
@@ -7997,33 +8044,39 @@ function showScreen(name, arg) {
   if (lastType === "mouse") { var f = menuSheet.querySelector("button:not([disabled])"); if (f) try { f.focus({ preventScroll: true }); } catch (e) {} }
 }
 function hideMenu() { menuOv.hidden = true; screenName = ""; try { cv.focus({ preventScroll: true }); } catch (e) {} }
-var SLOTS = 3, SLOT_KEY = "emberdeep-slot-", pendingSlot = 0, pendingDel = 0, slotKind = "load";
+var SLOTS = 12, SLOT_KEY = "emberdeep-pc-slot-", pendingSlot = "", pendingDel = "", slotKind = "load", slotName = "";
+function slotKey(id) { return String(id).charAt(0) === "e" ? EARLIER_KEY + String(id).slice(1) : SLOT_KEY + id; }
+function reSlots() { var a = menuOv.scrollTop, b = menuSheet.scrollTop; showScreen("slots", slotKind); menuOv.scrollTop = a; menuSheet.scrollTop = b; }
 function anySlots() { return slotCount() > 0; }
-function slotCount() { var c = 0; for (var i = 1; i <= SLOTS; i++) if (readJSON(SLOT_KEY + i)) c++; return c; }
-function saveLabel() {
-  return (mode === "campaign" && run ? "Campaign, depth " + run.depth + " of " + RUN_DEPTHS + " (" + cfg.label + ")" : "Skirmish") + ", " + fmtTime(elapsed) + " in";
+function slotCount() { var c = 0; try { for (var i = 1; i <= SLOTS; i++) if (localStorage.getItem(SLOT_KEY + i)) c++; for (i = 1; i <= EARLIER_N; i++) if (localStorage.getItem(EARLIER_KEY + i)) c++; } catch (e) {} return c; }
+function saveLabel(d) {
+  var c = d.cfg || {};
+  return (d.mode === "campaign" && d.run ? "Campaign, depth " + d.run.depth + " of " + RUN_DEPTHS + (c.label ? " (" + c.label + ")" : "") : c.showcase ? "Showcase" : c.tutorial ? "Tutorial" : "Skirmish" + (TERRAIN_NAMES[c.terrain] ? ", " + TERRAIN_NAMES[c.terrain] : "")) + ", " + fmtTime(d.elapsed || 0) + " in";
 }
 var ACTS = {
-  slots: function (kind) { slotKind = kind; pendingSlot = 0; pendingDel = 0; showScreen("slots", kind); },
+  slots: function (kind) { slotKind = kind; pendingSlot = pendingDel = ""; slotName = ""; showScreen("slots", kind); },
   slotsBack: function () { showScreen(mode !== "none" && !gameOver ? "pause" : "main"); },
-  saveSlot: function (a) {
-    var i = +a;
-    if (readJSON(SLOT_KEY + i) && pendingSlot !== i) { pendingSlot = i; showScreen("slots", "save"); return; }
-    pendingSlot = 0;
-    try { localStorage.setItem(SLOT_KEY + i, JSON.stringify({ when: Date.now(), label: saveLabel(), data: serialize() })); toast("Saved to slot " + i + ".", "good"); }
+  saveSlot: function (id) {
+    var nm = $("slotName"); slotName = nm ? nm.value.trim() : ""; pendingDel = "";
+    var was = readJSON(slotKey(id));
+    if (was && pendingSlot !== id) { pendingSlot = id; reSlots(); return; }
+    pendingSlot = "";
+    try { localStorage.setItem(slotKey(id), JSON.stringify(saveInfo(serialize(), slotName || (was && was.name)))); toast("Saved to slot " + id + ".", "good"); slotName = ""; }
     catch (e) { toast("Couldn't save. This browser's storage may be full or turned off.", "warn"); }
-    showScreen("slots", "save");
+    reSlots();
   },
-  loadSlot: function (a) {
-    var sl = readJSON(SLOT_KEY + a);
-    if (sl && sl.data && resizeTo(sl.data.w || 56, sl.data.h || 56, "slot:" + a)) return;
-    if (!sl || !load(sl.data)) { toast("That save couldn't be loaded.", "warn"); return; }
-    gameOver = false; save(); hideMenu(); toast("Loaded slot " + a + ".", "good");
+  loadSlot: function (id) {
+    var sl = readJSON(slotKey(id)); if (!sl || !sl.data) { toast("That save couldn't be loaded.", "warn"); return; }
+    save(); /* bring the game being played up to date before it moves to Earlier games */
+    if (resizeTo(sl.data.w || 56, sl.data.h || 56, "slot:" + id)) return;
+    var cur = readJSON(SAVE_KEY); if (cur && !(gidOf(cur) === gidOf(sl.data) && cur.elapsed <= sl.data.elapsed)) stashSave();
+    if (!load(sl.data)) { toast("That save couldn't be loaded.", "warn"); return; }
+    gameOver = false; savedGid = gid; save(); hideMenu(); toast("Loaded " + (sl.name || sl.label) + ".", "good");
   },
-  delSlot: function (a) {
-    var i = +a;
-    if (pendingDel !== i) { pendingDel = i; showScreen("slots", slotKind); return; }
-    pendingDel = 0; removeKey(SLOT_KEY + i); showScreen("slots", slotKind);
+  delSlot: function (id) {
+    var nm = $("slotName"); if (nm) slotName = nm.value; pendingSlot = "";
+    if (pendingDel !== id) { pendingDel = id; reSlots(); return; }
+    pendingDel = ""; removeKey(slotKey(id)); reSlots();
   },
   fullscreen: function () { toggleFs(); },
   main: function () { if (NET.role || NET.peer) netClose(); if (mode !== "none") toAttract(); showScreen("main"); },
@@ -8055,12 +8108,12 @@ var ACTS = {
   back: function () { showScreen(optsBack === "pause" && mode !== "none" && !gameOver ? "pause" : "main"); },
   leave: function () {
     $("confirmTitle").textContent = NET.role ? "Leave this co-op game?" : mode === "campaign" ? "Abandon this run?" : "Leave this skirmish?";
-    $("confirmText").textContent = NET.role === "host" ? "The game ends for your friend too." : NET.role ? "You'll leave the host's game." : mode === "campaign" ? "The run ends here. You keep the embershards you've already earned." : "This dungeon will be lost.";
+    $("confirmText").textContent = NET.role === "host" ? "The game ends for your friend too." : NET.role ? "You'll leave the host's game." : mode === "campaign" ? "The run ends here. You keep the embershards you've already earned." : cfg.showcase || cfg.tutorial ? "This dungeon isn't kept unless you save it to a slot first." : "It moves to Earlier games in the Load game menu.";
     $("cYes").textContent = mode === "campaign" ? "Abandon run" : "Leave";
     $("confirm").hidden = false; $("cNo").focus();
   },
-  continue: function () {
-    var d = readJSON(SAVE_KEY);
+  continue: function (a) {
+    var d = readJSON(SAVE_KEY); if (a === "run" && d && d.mode !== "campaign") d = null; /* a skirmish was played between depths */
     if (d && d.tiles && resizeTo(d.w || 56, d.h || 56, "continue")) return;
     if (d && load(d)) { hideMenu(); return; }
     var r = readJSON(RUN_KEY);
@@ -8132,7 +8185,7 @@ function resetState() {
 function newGame(s, carry) {
   /* with a rival, it is a second keeper played by botTick under the player's rules (old saves keep the old rival AI) */
   cfg.bot = !cfg.vs && !cfg.showcase && (cfg.opp === "rival" || cfg.opp === "both");
-  resetState(); seed = s; genMap(s); findStructs(); recount(); placeStructs();
+  resetState(); gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); seed = s; genMap(s); findStructs(); recount(); placeStructs();
   HEART_STORE = Math.max(1500, cfg.startGold); heartGold = cfg.startGold;
   raidT = cfg.firstRaid;
   buildResearch();
@@ -8159,7 +8212,7 @@ function newGame(s, carry) {
 function serialize() {
   var arr = function (a) { return Array.prototype.slice.call(a); };
   return {
-    v: 1, w: W, h: H, mode: mode, cfg: cfg, run: run, seed: seed, tiles: arr(tiles), owner: arr(owner), room: arr(room), struct: arr(struct), mark: arr(mark),
+    v: 1, gid: gid, w: W, h: H, mode: mode, cfg: cfg, run: run, seed: seed, tiles: arr(tiles), owner: arr(owner), room: arr(room), struct: arr(struct), mark: arr(mark),
     tgold: arr(tgold).map(function (v) { return Math.round(v); }), explored: arr(explored), fort: arr(fort), under: arr(under), trap: arr(trap), doorHp: arr(doorHp).map(function (v) { return Math.round(v); }), digP: arr(digP).map(function (v) { return Math.round(v * 100) / 100; }),
     heartGold: Math.round(heartGold), mana: Math.round(mana), researchIdx: researchIdx, researchPts: researchPts, unlocked: unlocked,
     graves: graves, loose: arr(looseGold).map(function (v) { return Math.round(v); }), waveNo: waveNo, raidT: raidT, payT: payT, portalT: portalT, kills: kills, peakCr: peakCr, elapsed: elapsed,
@@ -8171,12 +8224,13 @@ function serialize() {
   };
 }
 function load(d) {
+  d = unpackSave(d);
   if (!d || d.v !== 1 || !d.tiles || d.tiles.length !== N) return false;
   resetState();
   mode = d.mode || "skirmish"; cfg = Object.assign(defaultCfg(), d.cfg || {}); run = d.run || null;
   if (mode === "campaign" && !run) mode = "skirmish";
   HEART_STORE = Math.max(1500, cfg.startGold);
-  seed = d.seed;
+  seed = d.seed; gid = gidOf(d);
   for (var n = 0; n < N; n++) {
     tiles[n] = d.tiles[n]; owner[n] = d.owner[n]; room[n] = d.room[n]; struct[n] = d.struct[n]; mark[n] = d.mark[n];
     tgold[n] = d.tgold[n] || 0; digP[n] = (d.digP && d.digP[n]) || 0;
@@ -8226,7 +8280,12 @@ function load(d) {
 }
 function save() {
   if (mpGame) { if (mpGame !== "guest" && !gameOver && mode !== "none") writeJSON(MP_KEY, serialize()); return; } /* an online game: the host keeps it apart */
-  if (NET.role || (K && !cfg.bot) || cfg.duel || gameOver || mode === "none") return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(serialize())); } catch (e) {} }
+  if (NET.role || (K && !cfg.bot) || cfg.duel || cfg.showcase || gameOver || mode === "none") return;
+  var old = savedGid === gid ? null : readJSON(SAVE_KEY); if (old && gidOf(old) !== gid) stashSave();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(packSave(serialize()))); savedGid = gid; saveFailed = false; }
+  catch (e) { if (!saveFailed) { saveFailed = true; toast("Couldn't save. This browser's storage may be full or turned off.", "warn"); } }
+}
+var savedGid = "";
 function readSave() { try { var s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
 /* =========================================================

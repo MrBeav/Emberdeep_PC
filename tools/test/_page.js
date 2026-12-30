@@ -21,8 +21,8 @@ async function openGame(viewport) {
 }
 // Start a skirmish with fixed settings (fog off) so results are repeatable.
 async function startSkirmish(page, opts) {
-  await page.evaluate((o) => { localStorage.clear(); localStorage.setItem('emberdeep-help-v1', '1');
-    localStorage.setItem('emberdeep-opts', JSON.stringify({ sk: Object.assign({ diff: 'easy', gold: 'normal', map: 'normal', win: 'altar', seed: '4242', fog: 'off', terrain: 'caverns' }, o || {}) })); }, opts);
+  await page.evaluate((o) => { localStorage.clear(); localStorage.setItem('emberdeep-pc-from', '1'); localStorage.setItem('emberdeep-pc-help-v1', '1');
+    localStorage.setItem('emberdeep-pc-opts', JSON.stringify({ sk: Object.assign({ diff: 'easy', gold: 'normal', map: 'normal', win: 'altar', seed: '4242', fog: 'off', terrain: 'caverns' }, o || {}) })); }, opts);
   await page.reload(); await page.waitForTimeout(800);
   await page.click('[data-act=skirmish]'); await page.click('[data-act=startsk]'); await page.waitForTimeout(3000);
 }

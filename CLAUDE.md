@@ -307,7 +307,8 @@ These notes hand the project over from a long claude.ai chat, so a new session c
   - `node tools/test/sheet.js scuttler,gnarl outdir`: four-view renders of creatures, with triangle and draw counts.
 - Both need Playwright with Chromium. Three.js is vendored in `lib/three`, so no CDN is needed (`THREE_DIR` is no longer used).
 - Run the smoke test before every push.
-- **Never start a game in the owner's own browser without asking.** Starting any game, the Showcase included, overwrites the single solo save (`emberdeep-v3`), and it may be shared with the phone version, which is on the same address. This probably cost the owner a save in December 2026.
+- `node tools/test/saves.js [outdir]`: slots, Earlier games, the Showcase and the copy from the old keys. Run it after touching saving.
+- **Still ask before starting a game in the owner's own browser.** The Showcase no longer writes the autosave, and other games move the one in progress to Earlier games, but only the last 5 are kept. (A test there probably cost the owner a save in December 2026, before this.)
 
 ## UI overhaul
 - Backup of the game from before the overhaul: branch `backup/pre-ui-overhaul-2026-12-17`.
@@ -355,6 +356,12 @@ These notes hand the project over from a long claude.ai chat, so a new session c
   - **Hover:** `#pcTip` (`tipHtml`) explains cards, tools, pills and round buttons. The info panel shows the creature, hero or room under the mouse (`hoverRoom`, `pcSum`); clicking a hero, rival creature, room, trap or landmark with an empty hand keeps it open. Press and hold still works.
   - **Edge scrolling:** `opts.edge` (off, `fs` in full screen only, the default, or on), `edgeDir`.
   - `node tools/test/controls.js [outdir]` presses all of it and checks the results.
+
+## Saving (December 2026)
+- **Keys** start `emberdeep-pc-`. The phone version is on the same origin, so the old shared names (`emberdeep-v3`, `emberdeep-run`, ...) belong to it now. The block above `SAVE_KEY` copies them once (`emberdeep-pc-from` marks it done) and never deletes them. Test pages must set the `-pc-` keys.
+- **Autosave** (`SAVE_KEY`): `save()`. The Showcase and the duel don't write it. Each game has an id (`gid`, set in `newGame`, saved with it; old saves get `old<seed>`). Before `save()` writes over a different game it calls `stashSave()`, which puts that one in **Earlier games** (`EARLIER_KEY` 1 to 5, newest first; not the Tutorial, nor games under 30 s). Loading a save and leaving a skirmish stash too. `dropOwnSave()` removes the autosave when its own game ends, never another game's.
+- **Slots:** 12 (`SLOTS`, `SLOT_KEY`), with an optional name; `SCREENS.slots`, ids `"1"` to `"12"` and `"e1"` to `"e5"` for earlier games (`slotKey`).
+- **Format:** `packSave` writes long number arrays as runs (`{rl: [value, count, ...]}`); `load` unpacks and still reads the old plain format. The browser gives about 5 MB for both versions together. A failed autosave shows one message.
 
 ## Levelling and projectiles (December 2026)
 - **Levelling:** the owner found creatures reached level 4 too quickly (the old rule was 60 x level XP per level, and training gave 5 XP a second). Now `xpNeed(L)` = 80 x L^1.7 (80, 260, 518, 847, 1244, 1683, 2186, 2742, 3350), and training gives `TRAIN_XP` (2.5) a second times the room's tier bonus. Training stops at `TRAIN_CAP` (level 6). Above that only fighting levels a creature (`hit` gives 0.6 XP per point of damage), up to level 10. Measured in a 20-tile (Grand) Training Ground: level 4 at about 4.4 minutes, level 6 at about 15. The info card's XP bar uses `xpNeed`. Heroes' levels are unchanged.

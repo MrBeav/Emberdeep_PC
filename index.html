@@ -512,6 +512,9 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
   body.pc #pcSpeed .rbtn { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } .meter i { transition: none; } }
+/* PC: save slots */
+.slots .up { padding: 7px 10px; } .slots .up.empty { padding: 3px 10px; } .slots .up.empty b { color: var(--muted); font-weight: 600; } .slots .up b, .slots .up span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#slotName { height: 38px; width: 100%; box-sizing: border-box; padding: 0 11px; border-radius: 7px; border: 1px solid var(--rim); background: #0f0b09; color: var(--fg); font: 500 15px/1 var(--font-ui); }
 /* PC: hover help, creature list, key settings */
 #pcTip { position: fixed; z-index: 9; left: 0; top: 0; max-width: 300px; pointer-events: none; padding: 9px 12px; border-radius: 8px; background: #17110d; border: 1px solid var(--rim); box-shadow: 0 6px 18px rgba(0, 0, 0, .6); color: var(--fg); font: 500 14px/1.35 var(--font-ui); }
 #pcTip b { font-size: 15px; } #pcTip p { margin: 5px 0 0; } #pcTip .dim { color: var(--muted); } #pcTip .warn { color: #ffb3a6; } #pcTip kbd { margin-left: 4px; }
