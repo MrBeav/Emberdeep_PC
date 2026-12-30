@@ -6862,7 +6862,14 @@ function pcShadowTick() {
     if (!q || Math.abs(q.x - p.x) + Math.abs(q.y - p.y) + Math.abs(q.z - p.z) > 0.01) { l.shadow.needsUpdate = true; l.userData.sp = p.clone(); }
     else pl.push(l);
   });
-  if (pl.length) { var l = pl[GFX.rr++ % pl.length]; if (l.intensity > 0 || l === heartLight) l.shadow.needsUpdate = true; }
+  /* at most one cube map a frame, and each light at most every other frame (with the fire alone, its
+     cube was redrawn every frame, which made Ultra cost more than Max) */
+  GFX.fno = (GFX.fno || 0) + 1;
+  for (var t = 0; t < pl.length; t++) {
+    var l = pl[GFX.rr++ % pl.length];
+    if (GFX.fno - (l.userData.shF || 0) < 2 || (l.intensity <= 0 && l !== heartLight)) continue;
+    l.shadow.needsUpdate = true; l.userData.shF = GFX.fno; break;
+  }
 }
 
 /* ---- post-processing shaders ---- */
@@ -7000,7 +7007,7 @@ function buildComposer() {
   }
   if (c.grade === "on") { P.grade = new THREE.ShaderPass(GRADE_SHADER); P.grade.uniforms.uT = fxU.uT; comp.addPass(P.grade); }
   if (/s$/.test(c.aa) || c.aa === "smaa") { P.smaa = new THREE.SMAAPass(); comp.addPass(P.smaa); }
-  Object.keys(P).forEach(function (k) { var ps = P[k]; if (!ps || typeof ps.render !== "function") return; var f = ps.render; ps.render = function () { var a = arguments, me = this; return gtWrap(k, function () { return f.apply(me, a); }); }; });
+  Object.keys(P).forEach(function (k) { var ps = P[k]; if (!ps || typeof ps.render !== "function") return; var f = ps.render, nm = k === "scene" ? "copy" : k === "haze" ? "haze (mix)" : k; ps.render = function () { var a = arguments, me = this; return gtWrap(nm, function () { return f.apply(me, a); }); }; });
   GFX.composer = comp; GFX.sceneRT = rt;
   comp.setSize(vw, vh); rt.setSize(w, h); pcHalfSize(w, h);
 }
@@ -7072,7 +7079,7 @@ function gfxRender(dt) {
   var P = GFX.passes;
   gtPoll();
   renderer.setRenderTarget(GFX.sceneRT); gtWrap("scene+shadows", function () { renderer.render(scene, camera); });
-  if (P.haze) { renderer.setRenderTarget(GFX.hz.rt); gtWrap("haze", function () { renderer.render(GFX.hz.scene, GFX.hz.cam); }); }
+  if (P.haze) { renderer.setRenderTarget(GFX.hz.rt); gtWrap("haze (half)", function () { renderer.render(GFX.hz.scene, GFX.hz.cam); }); }
   renderer.setRenderTarget(null);
   if (P.grade) P.grade.uniforms.aspect.value = vw / vh;
   /* per-pixel light puts a light's full strength right under it, so the pale hero floors burned
