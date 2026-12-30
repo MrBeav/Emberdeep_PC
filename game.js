@@ -1789,7 +1789,7 @@ var CR_GEAR = {
   mothwitch: [{ g: "1H_Wand", h: 0, off: ["research", "eat", "pray", "sleep", "lie"], s: 0.4, r: [1.5708, 0, 0] }, { g: "Spellbook_open", h: 1, on: ["research"], s: 0.34, r: [-1.1, 0, 0] }, { g: "food", h: 0, on: ["eat"], s: 0.8 }],
   gravewight: [{ g: "Spellbook_open", h: -1, on: ["research"], s: 0.36, at: [0, 0.46, 0.38], r: [-0.9, 0, 0], bob: 1 }, { g: "food", h: 0, on: ["eat"], s: 0.9 }],
   cindermonk: [{ g: "Spellbook_open", h: 1, on: ["research"], s: 0.34, r: [-1.1, 0, 0] }, { g: "food", h: 0, on: ["eat"], s: 0.8 }],
-  bonewarden: [{ g: "1H_Sword", h: 0, off: ["sleep", "lie", "eat"], s: 0.34, r: [2.0, 0, 0] }, { g: "Spellbook_open", h: 1, on: ["research"], s: 0.36, r: [-1.1, 0, 0] }, { g: "food", h: 0, on: ["eat"], s: 0.9 }],
+  bonewarden: [{ g: "bsword", h: 0, off: ["sleep", "lie", "eat"], s: 0.34, r: [2.0, 0, 0] }, { g: "Spellbook_open", h: 1, on: ["research"], s: 0.36, r: [-1.1, 0, 0] }, { g: "food", h: 0, on: ["eat"], s: 0.9 }],
   /* heroes (the owner's Meshy heroes came without weapons): each aimed for its hold pose, forearm raised */
   lantern: [{ g: "hdagger", h: 0, off: ["lie"], s: 0.16, dir: [0, -1, 0.15] }, { g: "hlantern", h: 1, s: 0.13, r: [1.66, 0, 0] }], /* the owner: he always holds his lamp */
   sunblade: [{ g: "hsword", h: 0, off: ["lie"], s: 0.26, dir: [0, -1, 0.15] }, { g: "hshield", h: 1, off: ["lie"], s: 0.23, r: [1.5708, 1.5708, 0] }],
@@ -1854,6 +1854,17 @@ function loadGear(loader) {
     ["2H_Axe:haxe", "2H_Staff:hstaff", "1H_Sword:hsword", "Knife:hdagger", "1H_Crossbow:hcrossbow", "Round_Shield:hshield"].forEach(function (p) { var q = p.split(":"); var t = setInterval(function () { if (GEAR[q[0]]) { GEAR[q[1]] = GEAR[q[0]]; clearInterval(t); } }, 500); });
   }); }
   loader.load(MODEL_BASE + "props/hero_gear_pc.glb", function (g) { try { takeGear(g); } catch (e) {} base(); }, undefined, base);
+  /* the Bonewarden's own sword (tools/blender/bone_sword.py), its runes glowing; the KayKit sword stands in if it fails */
+  MODELS.total++;
+  loader.load(MODEL_BASE + "props/bone_sword.glb", function (g) {
+    g.scene.traverse(function (o) {
+      if (!o.isMesh) return; var m = o.material, mat;
+      [m.map, m.emissiveMap].forEach(function (t) { if (t) { t.encoding = THREE.LinearEncoding; t.needsUpdate = true; } });
+      mat = new THREE.MeshLambertMaterial({ map: m.map, emissiveMap: m.emissiveMap, emissive: 0xffffff }); mat.color.setScalar(1.15); detailMat(mat, m, 0.7);
+      GEAR.bsword = { geo: o.geometry, mat: mat, tip: [0, 1.6, 0] };
+    });
+    MODELS.loaded++;
+  }, undefined, function () { MODELS.loaded++; var t = setInterval(function () { if (GEAR["1H_Sword"]) { GEAR.bsword = GEAR["1H_Sword"]; clearInterval(t); } }, 500); });
   MODELS.total++;
   loader.load(MODEL_BASE + "props/creature_gear.glb", function (g) {
     try {
