@@ -1020,18 +1020,48 @@ var fortMat = addWarp(new THREE.MeshLambertMaterial({ map: fortTex }));
 /* Claimed and fortified walls: castle stone from the Emberdeep kit (Poly Haven CC0 castle_wall_slates, baked to one 512 JPEG
    with relief shading from its height map). Mapped in world space so courses run on across faces; the canvas bricks stay
    until it loads, or if it fails. */
+/* PC: full photo-scanned material sets (Poly Haven, CC0), packed by tools/textures/pack_ph.py into
+   assets/textures/<name>_col.jpg (colour), _nrm.jpg (normal) and _orm.jpg (red = ambient occlusion,
+   green = roughness). Each is applied once all three maps have loaded; until then, or if one fails, the
+   material keeps its old canvas texture. `wuv`/`wuvS` = world-space repeats per tile. */
+var PC_TEX = {
+  rock: { mat: function () { return rockWallMat; }, slab: 0.42 },
+  fort: { mat: function () { return fortMat; }, wuv: 0.5 },
+  floor: { mat: function () { return floorMat; }, flat: 0.42 }
+};
 var WALL_STONE = { url: "assets/textures/wall_stone.jpg", rep: 0.55 };
-(function () {
-  try {
-    new THREE.TextureLoader().load(WALL_STONE.url, function (t) {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      try { t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
-      fortMat.map = t; fortMat.userData.wuv = WALL_STONE.rep; fortMat.needsUpdate = true;
+function pcLoadTexSets() {
+  var L = new THREE.TextureLoader();
+  Object.keys(PC_TEX).forEach(function (k) {
+    var q = PC_TEX[k], got = {}, left = 3;
+    ["col", "nrm", "orm"].forEach(function (c) {
+      L.load("assets/textures/" + k + "_" + c + ".jpg", function (t) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
+        try { t.anisotropy = renderer.capabilities.getMaxAnisotropy(); } catch (e) {}
+        got[c] = t; if (--left === 0) pcUseTexSet(k, got);
+      }, undefined, function () { console.warn("texture set " + k + ": " + c + " did not load"); if (k === "fort") pcFortFallback(); });
     });
-  } catch (e) {}
-})();
+  });
+}
+function pcUseTexSet(k, t) {
+  var q = PC_TEX[k], m = q.mat();
+  m.map = t.col; m.userData.realNormal = t.nrm; m.roughnessMap = t.orm; m.aoMap = t.orm; m.aoMapIntensity = 1; m.roughness = 1;
+  if (q.slab) m.userData.wuvS = q.slab;
+  if (q.wuv) m.userData.wuv = q.wuv;
+  if (q.flat && !m.userData.wuvFlat) { m.userData.wuvFlat = 1; addWorldUV(m, q.flat); }
+  m.normalMap = opts.pc && opts.pc.relief === "off" ? null : t.nrm; m.normalScale = new THREE.Vector2(1, 1);
+  m.needsUpdate = true; q.done = true;
+}
+function pcFortFallback() { /* the old single wall-stone texture, if the full set can't load */
+  if (PC_TEX.fort.fell) return; PC_TEX.fort.fell = true;
+  new THREE.TextureLoader().load(WALL_STONE.url, function (t) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    fortMat.map = t; fortMat.userData.wuv = WALL_STONE.rep; fortMat.needsUpdate = true;
+  });
+}
 var bedMat = new THREE.MeshLambertMaterial({ map: bedTex });
 var floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
+pcLoadTexSets();
 var emberMat = new THREE.MeshBasicMaterial({ map: emberTex, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
 /* Shared effect clock and GLSL value noise, used by the liquid, fire, gate, altar and portal shaders. */
 var fxU = { uT: { value: 0 }, uPx: { value: 600 } };
@@ -1073,15 +1103,29 @@ function wallWarp(x, y, z) {
           (Math.sin(x * 2.9 + yy * 0.8) * 0.5 + Math.sin(x * 6.7 - z * 1.9 + yy) * 0.3 + Math.sin(x * 1.1 + z * 0.9) * 0.4) * WARP_AMP];
 }
 var WARP_GLSL = "vec2 wallWarp(vec3 p){ float yy = p.y * 2.3; return vec2(sin(p.z*3.1+yy)*0.5 + sin(p.z*7.3+p.x*1.7+yy*1.3)*0.3 + sin(p.z*1.3-p.x*0.7)*0.4, sin(p.x*2.9+yy*0.8)*0.5 + sin(p.x*6.7-p.z*1.9+yy)*0.3 + sin(p.x*1.1+p.z*0.9)*0.4) * " + WARP_AMP.toFixed(3) + "; }\n";
+/* Since r151 every map has its own UV varying (vMapUv, vNormalMapUv, ...), and vUv only exists for a
+   few features, so world-space UVs have to be written to each map's varying. */
+function worldUvGlsl(expr) {
+  return "vec2 wuvC = " + expr + ";\n" + ["MAP:vMapUv", "NORMALMAP:vNormalMapUv", "ROUGHNESSMAP:vRoughnessMapUv", "AOMAP:vAoMapUv", "EMISSIVEMAP:vEmissiveMapUv", "UV:vUv"].map(function (q) {
+    q = q.split(":"); return "#ifdef USE_" + q[0] + "\n" + q[1] + " = wuvC;\n#endif\n"; }).join("");
+}
+/* world-space UVs on a flat, unwarped instanced floor: the texture runs across tiles instead of repeating on each */
+function addWorldUV(mat, scale) {
+  mat.customProgramCacheKey = function () { return "wuvf-" + scale + "-" + mat.type; };
+  mat.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 wpos = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwpos = instanceMatrix * wpos;\n#endif\nwpos = modelMatrix * wpos;\n" + worldUvGlsl("wpos.xz * " + scale.toFixed(3)) + "}");
+  };
+  return mat;
+}
 function addWarp(mat, slab) {
   mat.userData.warp = slab ? 2 : 1;
-  mat.customProgramCacheKey = function () { return (slab ? "slab-" : mat.userData.wuv ? "warpw-" : "warp-") + mat.type; };
+  mat.customProgramCacheKey = function () { return (slab ? "slab-" + (mat.userData.wuvS || 0.3) + "-" : mat.userData.wuv ? "warpw-" + mat.userData.wuv + "-" : "warp-") + mat.type; };
   mat.onBeforeCompile = function (sh) {
     sh.vertexShader = WARP_GLSL + (slab ? "varying vec3 vWp;\n" : "") + sh.vertexShader.replace("#include <project_vertex>",
       "vec4 wpos = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwpos = instanceMatrix * wpos;\n#endif\nwpos = modelMatrix * wpos; wpos.xz += wallWarp(wpos.xyz);\n" +
-      (slab ? "vWp = wpos.xyz;\n#ifdef USE_UV\nvUv = abs(normal.y) > 0.5 ? wpos.xz * 0.3 : vec2(wpos.x + wpos.z, wpos.y * 1.3) * 0.3;\n#endif\n" : "") +
+      (slab ? "vWp = wpos.xyz;\n" + worldUvGlsl("abs(normal.y) > 0.5 ? wpos.xz * " + (mat.userData.wuvS || 0.3).toFixed(3) + " : vec2(wpos.x + wpos.z, wpos.y * 1.3) * " + (mat.userData.wuvS || 0.3).toFixed(3)) : "") +
       /* world-space UVs (userData.wuv = repeats per tile), so a texture runs on seamlessly from one wall face to the next */
-      (!slab && mat.userData.wuv ? "#ifdef USE_UV\nvUv = abs(normal.y) > 0.5 ? wpos.xz * " + mat.userData.wuv.toFixed(3) + " : vec2(wpos.x + wpos.z, wpos.y) * " + mat.userData.wuv.toFixed(3) + ";\n#endif\n" : "") +
+      (!slab && mat.userData.wuv ? worldUvGlsl("abs(normal.y) > 0.5 ? wpos.xz * " + mat.userData.wuv.toFixed(3) + " : vec2(wpos.x + wpos.z, wpos.y) * " + mat.userData.wuv.toFixed(3)) : "") +
       "vec4 mvPosition = viewMatrix * wpos;\ngl_Position = projectionMatrix * mvPosition;")
       /* PC: shadows, AO and reflections use the warped position too, so a wall's shadow and its
          shading line up with the wall that is drawn */
@@ -6819,7 +6863,8 @@ function pcApplySurfaces() {
   var on = opts.pc.relief === "on";
   pcSurfaces().forEach(function (q) {
     var m = q[0]; if (!m || !m.isPCLit) return;
-    m.roughness = q[2]; m.metalness = q[3];
+    if (m.userData.realNormal) m.roughness = 1; else { m.roughness = q[2]; m.metalness = q[3]; }
+    if (m.userData.realNormal) { var rn = on ? m.userData.realNormal : null; if (m.normalMap !== rn) { m.normalMap = rn; m.needsUpdate = true; } return; } /* a full texture set has its own normal map and roughness */
     var want = on && m.map ? reliefOf(m.map, q[1]) : null;
     if (m.normalMap !== want) { m.normalMap = want; m.normalScale = new THREE.Vector2(1, 1); m.needsUpdate = true; }
   });
@@ -7058,7 +7103,7 @@ function gfxScan() {
   });
   GFX.lights = lights;
   /* the wall stone and prop textures load later: pick up their relief once they are in */
-  if (opts.pc.relief === "on" && fortMat.map && fortMat.map.image && fortMat.normalMap !== reliefOf(fortMat.map, 2.6)) pcApplySurfaces();
+  if (opts.pc.relief === "on" && !fortMat.userData.realNormal && fortMat.map && fortMat.map.image && fortMat.normalMap !== reliefOf(fortMat.map, 2.6)) pcApplySurfaces();
 }
 function pcApply() {
   renderer.setPixelRatio(pcRatio());
