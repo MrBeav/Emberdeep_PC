@@ -324,11 +324,20 @@ function recount() {
   maxMana = 500 + Math.round(150 * shrinePower);
   rebuildTrapList();
 }
+/* gold over time (G, or click the gold): a sample every 5 s of play as [seconds, held, in, wages, spent], the last three being totals so far */
+var GH = { log: [], in: 0, wage: 0, spent: 0, pay: false };
+function ghReset() { GH.log = []; GH.in = GH.wage = GH.spent = 0; GH.pay = false; }
+function ghTick() {
+  if (mode === "none" || NET.role === "guest") return; var L = GH.log, l = L[L.length - 1];
+  if (l && elapsed - l[0] < 5) return; L.push([Math.round(elapsed), totalGold(), Math.round(GH.in), Math.round(GH.wage), Math.round(GH.spent)]);
+  if (L.length > 480) GH.log = L.filter(function (a, i) { return i % 2 === 0 || i > L.length - 120; }); /* older history thins out, the last 10 minutes stay fine */
+}
 function totalGold() { var g = heartGold; for (var i = 0; i < treasTiles.length; i++) g += tgold[treasTiles[i]]; return Math.floor(g + 1e-6); }
 function tileStore(n) { return Math.round(TILE_STORE * tierBonus(n)); }
 function goldCap() { var c = HEART_STORE; for (var i = 0; i < treasTiles.length; i++) c += tileStore(treasTiles[i]); return c; }
 function spendGold(a) {
   if (totalGold() < a) return false;
+  if (!K || KI === LOCALK) GH[GH.pay ? "wage" : "spent"] += a;
   for (var i = 0; i < treasTiles.length && a > 0; i++) { var n = treasTiles[i], take = Math.min(tgold[n], a); tgold[n] -= take; a -= take; }
   if (a > 0) heartGold = Math.max(0, heartGold - a);
   decorDirty = true; return true;
@@ -341,6 +350,7 @@ function addGoldAny(a) {
   }
   var hp = Math.min(HEART_STORE - heartGold, a);
   if (hp > 0) { heartGold += hp; got += hp; }
+  if (!K || KI === LOCALK) GH.in += got;
   decorDirty = true; return Math.floor(got);
 }
 
@@ -535,7 +545,7 @@ function pcLayout() {
   PC.on = want; document.body.classList.toggle("pc", want); $("pcBar").hidden = !want;
   if (want) {
     var mm = $("minimap"), rr = mm.parentNode.querySelector(".row:last-of-type");
-    pcMove(mm, $("pcMap")); pcMove(rr, $("pcMap"));
+    pcMove(mm, $("pcMap")); pcMove(rr, $("pcMap")); pcMove($("tools"), $("pcMap")); /* Sell sits on the map's top left corner */
     pcMove($("infoCard"), $("pcInfo"), $("pcSum"));
     pcMove($("dock"), $("pcDock"));
     pcMove($("btnPause"), $("pcSpeed")); pcMove($("btnSpeed"), $("pcSpeed"));
@@ -5329,8 +5339,9 @@ function possTake(e) { releaseJob(e); releaseWork(e); dropCaptive(e); e.path = [
 function possUi(e) {
   cam.distT = 5.5; cam.pitchT = 0.62; setTool("hand");
   document.body.classList.add("possessing");
+  cam.yaw = cam.yawT = Math.atan2(-Math.sin(e.heading || 0), -Math.cos(e.heading || 0)); fpLock();
   $("possessHud").hidden = false; $("phName").textContent = UT[e.type].name + " (level " + e.level + ")";
-  $("phHelp").textContent = lastType === "touch" ? "Joystick to move, Attack to strike or dig, drag to look" : "WASD to move, click or Space to strike or dig, drag or Q/E to look";
+  $("phHelp").textContent = lastType === "touch" ? "Joystick to move, Attack to strike or dig, drag to look" : "WASD to move, mouse to look, click to strike or dig, V to change the view, Esc to leave";
   var touch = lastType === "touch"; $("joy").hidden = !touch; $("phAttack").hidden = !touch;
   snd("magic", e.x, e.z); burst(e.x, 0.8, e.z, 14, 0xb98cff, 2);
 }
@@ -5355,7 +5366,7 @@ function gPossUpdate(e, dt) {
   keys = {}; joyV.x = g.x; joyV.y = g.y; cam.yaw = g.yaw; pAttack = !!g.a; g.a = 0; possessed = e; NET.gpu = true;
   try { possessUpdate(e, dt); } finally { NET.gpu = false; possessed = p0; keys = k0; joyV.x = j0.x; joyV.y = j0.y; cam.yaw = y0; pAttack = a0; }
 }
-function possUiOff() {
+function possUiOff() { fpUnlock();
   cam.distT = 15; cam.pitchT = 0.92;
   document.body.classList.remove("possessing");
   $("possessHud").hidden = true; $("joy").hidden = true; $("phAttack").hidden = true;
@@ -5379,6 +5390,7 @@ function possessUpdate(e, dt) {
     if (free(nx + Math.sign(vx) * m, e.z)) e.x = nx;
     if (free(e.x, nz + Math.sign(vz) * m)) e.z = nz;
   }
+  if (e === possessed && !NET.gpu && fpOn()) e.heading = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw)); /* it faces where you look */
   if (pAttack) {
     pAttack = false;
     if (e.cd > 0) return;
@@ -5515,13 +5527,13 @@ function attract() {
   toast("A " + UT[pick].name + " has come through the portal.", "good", portalTile);
 }
 function payday() {
-  var paid = 0, unpaid = 0;
+  var paid = 0, unpaid = 0; GH.pay = true;
   ents.forEach(function (c) {
     if (c.dead || c.side !== CR) return;
     var w = wageOf(c);
     if (spendGold(w)) { paid += w; c.happy = Math.min(1, c.happy + 0.08); } else { unpaid++; c.happy -= 0.3; }
   });
-  if (paid) snd("payday");
+  GH.pay = false; if (paid) snd("payday");
   if (paid || unpaid) toast("Payday: " + fmt(paid) + " gold in wages." + (unpaid ? " " + unpaid + " went unpaid and are angry." : ""), unpaid ? "warn" : "");
 }
 function wageOf(c) { return Math.round((UT[c.type].wage || 70) * (1 + 0.1 * (c.level - 1)) * cfg.wageMul); }
@@ -5796,6 +5808,32 @@ function clampCam() { cam.tx = clamp(cam.tx, 0, W); cam.tz = clamp(cam.tz, 0, H)
 /* PC: the view drops from the usual strategy angle (0.92) to a low one (0.5) as you zoom in from 10 tiles to CAM_MIN */
 var CAM_MIN = 4.5;
 function camPitch() { var p = cam.pitchT || 0.92; if (possessed || opts.lowcam === false) return p; var k = clamp((10 - cam.dist) / (10 - CAM_MIN), 0, 1); return p + (Math.min(p, 0.5) - p) * k * k * (3 - 2 * k); }
+/* Possession on a PC: the mouse is locked to the game and turns the head. First person by default; V swaps to the view from behind. */
+var FP = { p: 0, was: false, locked: false, kick: 0 };
+function fpOn() { return !!possessed && opts.possView !== "third" && lastType === "mouse"; }
+function fpLock() { if (!possessed || lastType !== "mouse" || document.pointerLockElement === cv || !cv.requestPointerLock) return; try { var r = cv.requestPointerLock(); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
+function fpUnlock() { FP.locked = false; if (document.pointerLockElement === cv && document.exitPointerLock) document.exitPointerLock(); }
+document.addEventListener("pointerlockchange", function () {
+  if (document.pointerLockElement === cv) { FP.locked = true; if (!possessed) fpUnlock(); return; }
+  if (FP.locked && possessed && document.hasFocus() && !overlayOpen()) stopPossess(); /* Escape gives the mouse back, and the browser keeps the key press to itself */
+  FP.locked = false;
+});
+document.addEventListener("mousemove", function (ev) {
+  if (!possessed || document.pointerLockElement !== cv) return;
+  var k = 0.0024 * (opts.look || 1); cam.yaw -= ev.movementX * k; cam.yawT = cam.yaw; FP.p = clamp(FP.p - ev.movementY * k, -1.1, 0.8);
+});
+function fpCamera() {
+  var on = fpOn();
+  if (on !== FP.was) { FP.was = on; if (on) FP.p = -0.12; camera.fov = on ? 72 : 45; camera.near = on ? 0.06 : 0.3; tanH = Math.tan(camera.fov * Math.PI / 360); camera.updateProjectionMatrix(); $("crosshair").hidden = !on; }
+  if (!on) return false;
+  var e = possessed, U = UT[e.type], eye = clamp(0.66 * (U.scale || 1), 0.4, 0.95) + (U.hover ? 0.1 : 0) + (e.pmove ? Math.abs(Math.sin(e.anim)) * 0.035 : 0), k = e.atkAnim > 0 ? Math.sin((1 - e.atkAnim / 0.35) * Math.PI) : 0, p = FP.p - k * 0.09, cp = Math.cos(p);
+  camF[0] = -Math.sin(cam.yaw) * cp; camF[1] = Math.sin(p); camF[2] = -Math.cos(cam.yaw) * cp;
+  camP[0] = e.x + camF[0] * 0.1 * k; camP[1] = eye; camP[2] = e.z + camF[2] * 0.1 * k;
+  var rl = Math.hypot(camF[0], camF[2]); camR[0] = -camF[2] / rl; camR[1] = 0; camR[2] = camF[0] / rl;
+  camU[0] = -camR[2] * camF[1]; camU[1] = camR[2] * camF[0] - camR[0] * camF[2]; camU[2] = camR[0] * camF[1];
+  camera.position.set(camP[0], camP[1] + (camShake > 0 ? (Math.random() - 0.5) * camShake * 0.4 : 0), camP[2]); camera.lookAt(camP[0] + camF[0], camP[1] + camF[1], camP[2] + camF[2]);
+  scene.fog.near = 5; scene.fog.far = 22; return true;
+}
 function updateCamera(dt) {
   var k = Math.min(1, dt * 9);
   if (possessed) { var kf = Math.min(1, dt * 10); cam.tx += (possessed.x - cam.tx) * kf; cam.tz += (possessed.z - cam.tz) * kf; cam.distT = clamp(cam.distT, 7, 10); }
@@ -5805,11 +5843,16 @@ function updateCamera(dt) {
   clampCam(); camBasis();
   var shx = camShake > 0 ? (Math.random() - 0.5) * camShake : 0, shz = camShake > 0 ? (Math.random() - 0.5) * camShake : 0; camShake = Math.max(0, camShake - dt * 1.5);
   camera.position.set(camP[0] + shx, camP[1] + shz * 0.5, camP[2] + shz);
+  if (fpCamera()) return;
   camera.lookAt(cam.tx + shx * 0.3, 0, cam.tz + shz * 0.3);
   scene.fog.near = cam.dist * 0.9; scene.fog.far = cam.dist * 2.4 + 12;
 }
 function focusOn(x, z) { if (!isFinite(x) || !isFinite(z)) return; cam.tx = x; cam.tz = z; } /* a bad place would leave the camera lost and break the sound maths */
+/* interface size (Options > Game): Automatic makes it bigger on 4K screens that Windows doesn't already scale */
+var UIZ = 1;
+function uiScale() { var v = opts && opts.uiscale; return +v || (innerHeight >= 1900 ? 1.6 : innerHeight >= 1500 ? 1.3 : 1); }
 function resize() {
+  UIZ = uiScale(); document.documentElement.style.setProperty("--ui", UIZ);
   vw = Math.max(1, cv.clientWidth); vh = Math.max(1, cv.clientHeight); aspect = vw / vh;
   renderer.setSize(vw, vh, false); camera.aspect = aspect; camera.updateProjectionMatrix();
   if (GFX.composer) { var pr0 = renderer.getPixelRatio(); GFX.composer.setPixelRatio(pr0); GFX.composer.setSize(vw, vh); GFX.sceneRT.setSize(Math.max(1, Math.round(vw * pr0)), Math.max(1, Math.round(vh * pr0))); pcHalfSize(Math.round(vw * pr0), Math.round(vh * pr0)); }
@@ -5827,7 +5870,7 @@ var IC = {
   hand: svg('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.6a6 6 0 0 1-4.6-2.2L4.5 14.7a1.6 1.6 0 0 1 2.4-2.1L8 13.6"/>'),
   slap: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'),
   dig: svg('<path d="M3.5 10C6.5 4 15 3 20.5 8"/><path d="M12.2 5.6 6 20.5"/>'),
-  sell: svg('<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7"/>'),
+  sell: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="17.500" rx="8" ry="3.600" fill="currentColor" opacity=".55"/><ellipse cx="12" cy="14.500" rx="8" ry="3.600" fill="currentColor" opacity=".8" stroke="#1a100a" stroke-width="1"/><circle cx="12" cy="8.500" r="6.300" fill="currentColor" stroke="#1a100a" stroke-width="1.200"/><path d="M12 5v7M9.300 9.500 12 12.200l2.700-2.700" fill="none" stroke="#3a2408" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   treasury: svg('<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>'),
   lair: svg('<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-8v6"/><circle cx="6.5" cy="11" r="1.6"/>'),
   hatchery: svg('<path d="M12 3c3.5 0 6.5 5.5 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8.5 8.5 3 12 3z"/>'),
@@ -5867,7 +5910,7 @@ var KB = [
   ["save1", "Save view 1", "View", "S+F2"], ["save2", "Save view 2", "View", "S+F3"], ["save3", "Save view 3", "View", "S+F4"],
   ["hand", "Hand", "Tools", "KeyH"], ["slap", "Slap", "Tools", "KeyB"], ["dig", "Dig", "Tools", "KeyT"], ["sell", "Sell", "Tools", "KeyV"],
   ["list", "Creature list", "Game", "KeyK"], ["next", "Next creature that needs you", "Game", "KeyC"], ["pin", "Keep details open", "Game", "KeyI"],
-  ["pause", "Pause", "Game", "Space"], ["speed", "Game speed", "Game", "Period"], ["log", "Message log", "Game", "KeyL"], ["mute", "Mute sound", "Game", "KeyM"]
+  ["pause", "Pause", "Game", "Space"], ["speed", "Game speed", "Game", "Period"], ["log", "Message log", "Game", "KeyL"], ["gold", "Gold over time", "Game", "KeyG"], ["mute", "Mute sound", "Game", "KeyM"]
 ];
 [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 9, 10].forEach(function (r, i) { KB.push(["room:" + r, ROOMS[r].name, "Rooms", "S+" + ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"][i]]); });
 SPELL_ORDER.forEach(function (id, i) { KB.push(["spell:" + id, SPELLS[id].name, "Spells", "A+Digit" + (i + 1)]); });
@@ -5901,7 +5944,7 @@ window.addEventListener("keydown", function (ev) {
   saveOpts(); keys = {}; kbRefresh(); showControls();
 }, true);
 function showControls() { var a = menuOv.scrollTop, b = menuSheet.scrollTop; showScreen("controls"); menuOv.scrollTop = a; menuSheet.scrollTop = b; }
-function kbRefresh() { Array.prototype.forEach.call(toolsEl.children, function (b) { b.querySelector("kbd").textContent = kbText(b.dataset.tool); }); buildStrip(); }
+function kbRefresh() { Array.prototype.forEach.call(toolsEl.children, function (b) { (b.querySelector("kbd") || {}).textContent = kbText(b.dataset.tool); }); buildStrip(); }
 /* open a tab and use one of its cards, wherever the player is */
 function useCard(t, id) {
   if (tab !== t) setTab(t); setDock(true);
@@ -5922,6 +5965,7 @@ function nextNeedy() {
   nextSeen.push(e.id); infoFollow(null); focusOn(e.x, e.z); if (cam.distT > 14) cam.distT = 11; openInfo(e, -1);
 }
 function kbRun(id) {
+  if (id === "gold") { toggleGold(); return; }
   if (id.indexOf("room:") === 0) useCard("rooms", id);
   else if (id.indexOf("spell:") === 0) useCard("spells", id);
   else if (id.indexOf("trap:") === 0) useCard("traps", id);
@@ -5941,7 +5985,7 @@ function kbRun(id) {
 var LIST = { key: "need", dir: -1, t: 0, h: "" }, listEl = $("crList"), listBody = $("crListBody");
 var LIST_COLS = [["name", "Creature"], ["level", "Level"], ["hp", "Health"], ["happy", "Mood"], ["need", "Doing"], ["wage", "Wage"]];
 $("crListHead").innerHTML = LIST_COLS.map(function (c) { return '<th scope="col"><button type="button" data-sort="' + c[0] + '">' + c[1] + "</button></th>"; }).join("");
-function toggleList(on) { var open = on === undefined ? listEl.hidden : on; if (open === !listEl.hidden) return; listEl.hidden = !open; LIST.h = ""; snd("click"); if (open) drawList(); }
+function toggleList(on) { var open = on === undefined ? listEl.hidden : on; if (open === !listEl.hidden) return; listEl.hidden = !open; LIST.h = ""; snd("click"); if (open) { toggleGold(false); drawList(); } }
 function listVal(e, k) { return k === "name" ? UT[e.type].name : k === "hp" ? e.hp / e.maxhp : k === "happy" ? (e.side === CR ? e.happy || 0 : 2) : k === "need" ? needRank(e) : k === "wage" ? (e.side === CR ? wageOf(e) : 0) : e.level; }
 function drawList() {
   if (listEl.hidden) return;
@@ -5980,7 +6024,7 @@ function tipHtml(el) {
     return "<b>" + U.name + "</b><p>" + dim(U.hp + " health · hits for " + U.dmg + " · " + (U.range > 0 ? "ranged" : "melee") + (U.wage ? " · " + U.wage + " wage" : "")) + "</p>" + (M ? "<p>" + (M.likes ? "Likes a " + ROOMS[M.likes].name + ". " : "") + (M.dislikes ? "Can't stand the " + UT[M.dislikes].name + "." : "") + "</p>" : "") + (U.reqText ? "<p>" + dim(U.reqText) + "</p>" : "") + "<p>" + dim("Click to pick one up.") + "</p>";
   }
   if (el.classList.contains("tool")) return "<b>" + el.querySelector(".tl").textContent + "</b>" + key(el.dataset.tool) + "<p>" + { hand: "Pick up your creatures and drop them on your ember.", slap: "Hurry a creature along. It works faster for a while, but resents it.", dig: "Mark rock, gold or gems for your Scuttlers to dig.", sell: "Take back half the price of rooms and traps." }[el.dataset.tool] + "</p>";
-  if (el.id === "pGold") return "<b>Gold</b><p>" + fmt(totalGold()) + " held. Payday in " + fmtTime(payT) + ", when your creatures are owed " + fmt(ents.reduce(function (a, c) { return a + (!c.dead && c.side === CR ? wageOf(c) : 0); }, 0)) + ".</p>";
+  if (el.id === "pGold") return "<b>Gold</b><p>" + fmt(totalGold()) + " held. Payday in " + fmtTime(payT) + ", when your creatures are owed " + fmt(ents.reduce(function (a, c) { return a + (!c.dead && c.side === CR ? wageOf(c) : 0); }, 0)) + ".</p><p>" + dim("Click for gold over time.") + "</p>";
   if (el.classList.contains("pill")) return el.dataset.tip ? "<b>" + el.dataset.tip + "</b>" : "";
   var kid = { btnPause: "pause", btnSpeed: "speed", btnLog: "log", btnHome: "fire", rotL: "rotL", rotR: "rotR" }[el.id], lb = el.getAttribute("aria-label"); return lb ? "<b>" + lb + "</b>" + (kid ? key(kid) : el.id === "btnHelp" ? " <kbd>F1</kbd>" : "") : "";
 }
@@ -5989,8 +6033,8 @@ function tipShow() {
   var el = TIP.el; if (!el || !el.isConnected || mode === "none") { tipHide(); return; }
   var h = tipHtml(el); if (!h) { tipHide(); return; }
   tipEl.innerHTML = h; tipEl.hidden = false;
-  var r = el.getBoundingClientRect(), w = tipEl.offsetWidth, t = tipEl.offsetHeight, y = r.top - t - 10; if (y < 8) y = r.bottom + 10;
-  tipEl.style.transform = "translate(" + Math.round(clamp(r.left + r.width / 2 - w / 2, 8, Math.max(8, innerWidth - w - 8))) + "px," + Math.round(y) + "px)";
+  var r = el.getBoundingClientRect(), tr0 = tipEl.getBoundingClientRect(), w = tr0.width, t = tr0.height, y = r.top - t - 10; if (y < 8) y = r.bottom + 10;
+  tipEl.style.transform = "translate(" + Math.round(clamp(r.left + r.width / 2 - w / 2, 8, Math.max(8, innerWidth - w - 8)) / UIZ) + "px," + Math.round(y / UIZ) + "px)";
 }
 document.addEventListener("pointerover", function (ev) {
   if (ev.pointerType !== "mouse") return;
@@ -6009,9 +6053,7 @@ function edgeDir() {
   var x = EDGE.x <= 2 ? -1 : EDGE.x >= innerWidth - 3 ? 1 : 0, y = EDGE.y <= 2 ? 1 : EDGE.y >= innerHeight - 3 ? -1 : 0; return x || y ? [x, y] : null;
 }
 var TOOLS = [
-  { id: "hand", name: "Hand", key: "H", icon: IC.hand },
-  { id: "slap", name: "Slap", key: "B", icon: IC.slap },
-  { id: "dig", name: "Dig", key: "T", icon: IC.dig },
+  /* no Hand, Dig or Slap buttons (the owner's wish): the plain mouse does all three. Their keys still work. */
   { id: "sell", name: "Sell", key: "V", icon: IC.sell }
 ];
 var toolsEl = $("tools"), stripEl = $("strip"), hintEl = $("hint"), tooltipEl = $("tooltip"), trayEl = $("handTray"), toastsEl = $("toasts");
@@ -6019,7 +6061,7 @@ TOOLS.forEach(function (t) {
   var b = document.createElement("button");
   b.className = "tool"; b.dataset.tool = t.id; b.setAttribute("aria-pressed", "false");
   b.innerHTML = t.icon + '<span class="tl">' + t.name + "</span><kbd>" + kbText(t.id) + "</kbd>";
-  b.addEventListener("click", function () { setTool(t.id); });
+  b.addEventListener("click", function () { setTool(tool === t.id ? "hand" : t.id); }); /* a second click puts it away */
   toolsEl.appendChild(b);
 });
 stripEl.addEventListener("wheel", function (ev) { if (stripEl.scrollWidth > stripEl.clientWidth && !ev.deltaX) { ev.preventDefault(); stripEl.scrollLeft += ev.deltaY; } }, { passive: false }); /* the wheel moves along the cards */
@@ -6137,7 +6179,7 @@ function buildStrip() {
       } });
     CR_TYPES.forEach(function (t) {
       var U = UT[t], key = k++;
-      addCard({ id: "cr:" + t, icon: dot(U.col, U.name.charAt(0)), key: key, act: function () { pickType(t); },
+      addCard({ id: "cr:" + t, icon: FACES[t] ? crFace(t, "cr-ico") : dot(U.col, U.name.charAt(0)), key: key, act: function () { pickType(t); },
         update: function () {
           var c = countType(t);
           this.el.classList.toggle("locked", c.total === 0 && !U.req());
@@ -6176,7 +6218,8 @@ function pickType(t) {
 }
 function updateTray() {
   if (!uiOk("tray")) return;
-  if (!held.length) { trayEl.hidden = true; return; }
+  heldDraw();
+  if (!held.length || lastType === "mouse") { trayEl.hidden = true; return; } /* with a mouse they hang beside the pointer */
   trayEl.hidden = false;
   trayEl.innerHTML = held.map(function (e) { var U = UT[e.type]; return '<span class="chip" style="background:' + U.col + '">' + U.name.charAt(0) + "</span>"; }).join("") +
     "<span>" + (lastType === "mouse" ? "Right-click your floor to drop" : "Tap your floor to drop") + "</span>";
@@ -6229,7 +6272,7 @@ function setTool(t) {
 function updateHint() {
   if (!uiOk("hint")) return;
   var m = lastType === "mouse", s;
-  if (tool === "hand") s = m ? "Click a creature to lift it. Right-click your ember floor to drop it, or right-click a creature to slap it." : "Tap a creature to lift it, then tap your ember floor to drop it. Drag to move the view.";
+  if (tool === "hand") s = m ? "Click or drag on rock to dig. Click a creature to lift it. Right-click to drop, or to slap. Right-drag moves the view." : "Tap a creature to lift it, then tap your ember floor to drop it. Drag to move the view.";
   else if (tool === "slap") s = (m ? "Click" : "Tap") + " your creatures to slap them. Slapped Scuttlers work faster, but creatures resent it.";
   else if (tool === "dig") s = (m ? "Click or drag" : "Tap or drag") + " over rock to mark it for digging. Start on a marked tile to unmark.";
   else if (tool === "sell") s = "Drag over room tiles or traps to sell them for half what they cost.";
@@ -6257,13 +6300,13 @@ function objectiveBase() {
   return "Burn the Sun Altar in the fortress to the " + dirTo(altar.x, altar.z) + ". Claim a path to it, then cast War Horn near the altar.";
 }
 var TUT = [
-  { t: "Welcome to Emberdeep. Pick the Dig tool (pickaxe), then drag across the rock between your ember and the purple portal. Your Scuttlers will dig it out.", done: function () { for (var n = 0; n < N; n++) if (mark[n]) return true; return owner[portalTile] === 1; }, at: function () { return [tcx(portalTile), tcz(portalTile)]; } },
+  { t: "Welcome to Emberdeep. Point at rock and the mouse becomes a pickaxe. Drag across the rock between your ember and the purple portal. Your Scuttlers will dig it out.", done: function () { for (var n = 0; n < N; n++) if (mark[n]) return true; return owner[portalTile] === 1; }, at: function () { return [tcx(portalTile), tcz(portalTile)]; } },
   { t: "Scuttlers dig marked rock and claim floor next to your ember. Keep marking a tunnel until they claim the portal. Creatures come through it.", done: function () { return owner[portalTile] === 1; }, at: function () { return [tcx(portalTile), tcz(portalTile)]; } },
   { t: "Open Rooms, choose Den and paint at least 4 joined tiles on your ember floor. Each den tile is a sleeping spot, and each creature builds its own nest there.", done: function () { return roomCount[R_LAIR] >= 4; }, at: function () { return [heart.x, heart.z]; } },
   { t: "Creatures need food. Paint a Feastery of at least 4 joined tiles.", done: function () { return roomCount[R_HATCH] >= 4; }, at: function () { return [heart.x, heart.z]; } },
-  { t: "Paint a Treasury, then use Dig on a yellow gold seam. Scuttlers mine it and carry the gold home.", done: function () { if (!roomCount[R_TREAS]) return false; for (var n = 0; n < N; n++) if (mark[n] && tiles[n] === T_GOLD) return true; return totalGold() > cfg.startGold + 150; }, at: function () { var b = -1, bd = 1e9; for (var n = 0; n < N; n++) if (tiles[n] === T_GOLD && seen(n)) { var d = Math.hypot(tcx(n) - heart.x, tcz(n) - heart.z); if (d < bd) { bd = d; b = n; } } return b >= 0 ? [tcx(b), tcz(b)] : [heart.x, heart.z]; } },
-  { t: "Wait for a creature to arrive. It walks to your fire, then to its den spot. Then pick it up with the Hand and drop it anywhere on your ember.", done: function () { return tut.dropped; }, at: function () { return [tcx(portalTile), tcz(portalTile)]; } },
-  { t: "Choose the Slap tool and slap one of your creatures or Scuttlers. Slapped units work faster for a while, but don't overdo it.", done: function () { return tut.slapped; } },
+  { t: "Paint a Treasury, then click a yellow gold seam. Scuttlers mine it and carry the gold home.", done: function () { if (!roomCount[R_TREAS]) return false; for (var n = 0; n < N; n++) if (mark[n] && tiles[n] === T_GOLD) return true; return totalGold() > cfg.startGold + 150; }, at: function () { var b = -1, bd = 1e9; for (var n = 0; n < N; n++) if (tiles[n] === T_GOLD && seen(n)) { var d = Math.hypot(tcx(n) - heart.x, tcz(n) - heart.z); if (d < bd) { bd = d; b = n; } } return b >= 0 ? [tcx(b), tcz(b)] : [heart.x, heart.z]; } },
+  { t: "Wait for a creature to arrive. It walks to your fire, then to its den spot. Then click it to pick it up, and click your ember floor to drop it.", done: function () { return tut.dropped; }, at: function () { return [tcx(portalTile), tcz(portalTile)]; } },
+  { t: "Right-click one of your creatures or Scuttlers to slap it. Slapped units work faster for a while, but don't overdo it.", done: function () { return tut.slapped; } },
   { t: "Open Spells and cast Possess on a creature to control it directly. Move with the joystick or WASD, attack with the button or Space, and leave with the back arrow or Esc.", done: function () { return tut.possessed; } },
   { t: "Heroes march from their fortress across the map. Creatures fight harder on your ember, use special moves, and pull back to their nests when badly hurt. Cast War Horn to rally them. The first raid is on its way now.", done: function () { return waveNo >= 1 && !ents.some(function (h) { return h.side === "hero" && h.guard < 0 && !h.dead && !h.ko; }); }, start: function () { raidT = Math.min(raidT, 45); }, at: function () { return [tcx(gateTile), tcz(gateTile)]; } }
 ];
@@ -6280,7 +6323,32 @@ function objective() {
   var sv = cfg.surviveRaids ? " Or survive " + cfg.surviveRaids + " raids (" + Math.min(waveNo, cfg.surviveRaids) + " so far)." : "";
   return pre + objectiveBase() + sv;
 }
+/* the gold panel */
+var goldPan = $("goldPanel");
+function toggleGold(on) { var open = on === undefined ? goldPan.hidden : on; if (open === !goldPan.hidden) return; if (open && mode === "none") return; goldPan.hidden = !open; goldPan._h = ""; snd("click"); if (open) { toggleList(false); drawGold(); } }
+function drawGold() {
+  if (goldPan.hidden) return;
+  var L = GH.log.concat([[elapsed, totalGold(), GH.in, GH.wage, GH.spent]]), t1 = elapsed, span = GOLD_SPAN[(GH.span === undefined ? 1 : GH.span)], t0 = Math.max(0, t1 - span), V = L.filter(function (a) { return a[0] >= t0; });
+  if (V.length < 2 && L.length > 1) V = L.slice(-2);
+  var X0 = 46, X1 = 548, Y0 = 14, Y1 = 178, cap = goldCap(), mx = Math.max(100, V.reduce(function (m, a) { return Math.max(m, a[1]); }, 0));
+  var st = Math.pow(10, Math.floor(Math.log10(mx))); st = mx / st > 5 ? st * 2 : mx / st > 2 ? st : st / 2; var top = Math.ceil(mx * 1.05 / st) * st, w = Math.max(1, t1 - t0);
+  var px = function (t) { return X0 + (X1 - X0) * (t - t0) / w; }, py = function (g) { return Y1 - (Y1 - Y0) * g / top; }, h = "", g;
+  for (g = 0; g <= top + 1; g += st) h += '<path d="M' + X0 + " " + py(g).toFixed(1) + "H" + X1 + '" class="gp-g"/><text x="' + (X0 - 7) + '" y="' + (py(g) + 4).toFixed(1) + '" text-anchor="end">' + (g >= 1000 ? (g / 1000).toFixed(g % 1000 ? 1 : 0) + "k" : g) + "</text>";
+  for (var q = 0; q <= 4; q++) { var tt = t0 + w * q / 4; h += '<text x="' + px(tt).toFixed(1) + '" y="' + (Y1 + 18) + '" text-anchor="' + (q === 0 ? "start" : q === 4 ? "end" : "middle") + '">' + (q === 4 ? "Now" : fmtTime(tt)) + "</text>"; }
+  if (cap <= top) h += '<path d="M' + X0 + " " + py(cap).toFixed(1) + "H" + X1 + '" class="gp-cap"/><text x="' + X1 + '" y="' + (py(cap) - 5).toFixed(1) + '" text-anchor="end">Room for ' + fmt(cap) + "</text>";
+  var pts = V.map(function (a) { return px(Math.max(t0, a[0])).toFixed(1) + " " + py(a[1]).toFixed(1); }); h += '<path d="M' + pts.join("L") + "L" + px(t1).toFixed(1) + " " + Y1 + "L" + px(Math.max(t0, V[0][0])).toFixed(1) + " " + Y1 + 'Z" class="gp-a"/><path d="M' + pts.join("L") + '" class="gp-l"/>';
+  V.forEach(function (a, i) { if (i && a[3] > V[i - 1][3]) h += '<circle cx="' + px(a[0]).toFixed(1) + '" cy="' + py(a[1]).toFixed(1) + '" r="4" class="gp-p"/>'; });
+  var f = V[0], z = V[V.length - 1], owed = ents.reduce(function (a, c) { return a + (!c.dead && c.side === CR ? wageOf(c) : 0); }, 0), short = owed > totalGold();
+  var html = '<header><h4>Gold</h4><div class="seg">' + ["5 min", "15 min", "All"].map(function (n, i) { return '<button type="button" data-span="' + i + '" aria-pressed="' + (((GH.span === undefined ? 1 : GH.span)) === i) + '">' + n + "</button>"; }).join("") + '</div><button type="button" class="gp-x" aria-label="Close">&times;</button></header>' +
+    '<svg viewBox="0 0 560 204" role="img" aria-label="Gold held over time, now ' + fmt(totalGold()) + '">' + h + "</svg>" +
+    '<div class="gp-n"><span>Came in <b>' + fmt(Math.max(0, z[2] - f[2])) + "</b></span><span>Wages <b>" + fmt(Math.max(0, z[3] - f[3])) + "</b></span><span>Spent <b>" + fmt(Math.max(0, z[4] - f[4])) + '</b></span></div><p class="' + (short ? "warn" : "") + '">Next payday in ' + fmtTime(payT) + ": " + fmt(owed) + " gold owed" + (short ? ". You don't have enough, and unpaid creatures get angry." : ".") + ' <span class="gp-k"></span>Dots mark paydays.</p>';
+  if (goldPan._h !== html) { goldPan._h = html; goldPan.innerHTML = html; }
+}
+var GOLD_SPAN = [300, 900, 1e9];
+goldPan.addEventListener("pointerdown", function (ev) { var b = ev.target.closest("button"); if (!b) return; if (b.dataset.span) { GH.span = +b.dataset.span; goldPan._h = ""; snd("click"); drawGold(); } else toggleGold(false); });
+$("pGold").addEventListener("click", function () { toggleGold(); });
 function updateHud() {
+  ghTick(); if (!goldPan.hidden) { if (mode === "none" || possessed) goldPan.hidden = true; else drawGold(); }
   pcSum();
   if (cfg.duel) cineScore();
   if (possessed) $("phHp").style.width = (Math.max(0, possessed.hp) / possessed.maxhp * 100).toFixed(1) + "%";
@@ -6401,7 +6469,9 @@ var ptrs = {}, gest = null, drag = null, lastType = (window.matchMedia && window
 var paint = { on: false, mode: 1, last: -1, warned: false };
 function isPaintTool(t) { return t === "dig" || t === "sell" || t.indexOf("room:") === 0 || t.indexOf("trap:") === 0; }
 function local(ev) { var r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+function curTool() { return tool; }
 function applyTile(n, first) {
+  var tool = paint.tool || curTool(); /* the hand digs without swapping to the Dig tool (paint.tool) */
   if (NET.role === "guest" && tool !== "dig") { netCmd({ k: "tile", tool: tool, n: n, first: first, mode: paint.mode }); return; }
   if (tool === "dig") {
     var t = tiles[n];
@@ -6418,8 +6488,8 @@ function startPaint(lp) {
   var n = pickTile(lp[0], lp[1]);
   paint.on = true; paint.last = n; paint.warned = false; paint.mode = 1;
   if (n < 0) return;
-  if (tool === "dig") paint.mode = mark[n] ? 0 : 1;
-  applyTile(n, true);
+  if ((paint.tool || tool) === "dig") paint.mode = mark[n] ? 0 : 1;
+  applyTile(n, !paint.tool); /* smart digging says nothing about tiles it can't dig: that would give away what the fog hides */
 }
 function paintTo(lp) {
   var n = pickTile(lp[0], lp[1]);
@@ -6430,6 +6500,7 @@ function paintTo(lp) {
   paint.last = n;
 }
 function endPaint() {
+  paint.tool = null;
   if (NET.role === "guest") { var was = paint.on; paint.on = false; paint.last = -1; paint.built = 0; if (was) netCmd({ k: "endpaint" }); return; }
   paint.on = false; paint.last = -1;
   if (paint.built) {
@@ -6452,11 +6523,17 @@ function unitAt(lp, type, ownOnly, radius) {
   }
   return best;
 }
+/* The owner asked (December 2026) not to have to swap between Hand and Dig: with the Hand, a mouse over anything that can be
+   dug digs on click or drag, over a creature it lifts, and the pointer shows which (mouseCursor). Dragging from floor still
+   moves the view; right-drag moves it from anywhere. Fingers keep the separate tools. */
+function digTarget(n) { return n >= 0 && (seen(n) ? impDiggable(tiles[n]) && !struct[n] : tiles[n] !== T_BED); }
+function smartDig(lp) { return tool === "hand" && !possessed && !cfg.duel && !unitAt(lp, "mouse", false, held.length ? 12 : 0) && digTarget(pickTile(lp[0], lp[1])); }
 function primaryAction(lp, type) {
   if (tool === "hand") {
     var e = unitAt(lp, type, true, held.length ? (type === "touch" ? 16 : 12) : 0);
     if (e) { pickUp(e); return; }
-    if (held.length) { var n = pickTile(lp[0], lp[1]); if (n >= 0) dropAt(n); return; }
+    if (held.length) { var n = pickTile(lp[0], lp[1]); if (n >= 0) { var e1 = held[held.length - 1]; if (dropAt(n) !== false) dropMark(e1); } return; }
+    if (type === "touch") { var dt = pickTile(lp[0], lp[1]); if (digTarget(dt) && !unitAt(lp, type, false)) { paint.tool = "dig"; paint.mode = mark[dt] ? 0 : 1; applyTile(dt, false); paint.tool = null; return; } } /* a finger's tap digs too; there is no Dig button */
     /* nothing of yours to lift: keep the details of a hero, a rival's creature, a room or a landmark open; anything else closes them */
     var fe = unitAt(lp, type, false), tn = fe ? -1 : pickTile(lp[0], lp[1]);
     if (fe) openInfo(fe, -1); else if (tn >= 0 && seen(tn) && (struct[tn] || trap[tn] || (room[tn] && !isBr(room[tn])))) openInfo(null, tn); else if (!infoEl.hidden) closeInfo();
@@ -6466,11 +6543,17 @@ function primaryAction(lp, type) {
   if (tool === "spell:possess") { var pe = unitAt(lp, type, true); if (pe) startPossess(pe); else toast("Click or tap one of your creatures to possess it."); return; }
   if (tool.indexOf("spell:") === 0) { var t = pickTile(lp[0], lp[1]); if (t >= 0) castSpell(tool.slice(6), t); }
 }
+/* right click: drop what you hold; else put a tool away; else slap the creature under the pointer. Dropping comes first, and
+   a run of quick clicks counts as one drop: nobody dropped in it can be slapped until the clicking stops for 1.5 s. */
+var dropAtT = -1e9, dropRun = 0;
+function dropMark(e) { var now = performance.now(); if (now - dropAtT > 1500) dropRun++; dropAtT = now; e.dropRun = dropRun; }
 function secondaryAction(lp) {
-  if (held.length) { var n = pickTile(lp[0], lp[1]); if (n >= 0) dropAt(n); return; }
-  var e = unitAt(lp, "mouse", true);
-  if (e) { slap(e); return; }
-  if (tool !== "hand") setTool("hand");
+  var n, e;
+  if (held.length) { n = pickTile(lp[0], lp[1]); e = held[held.length - 1]; if (n >= 0 && dropAt(n) !== false) dropMark(e); return; }
+  if (tool !== "hand") { setTool("hand"); return; }
+  e = unitAt(lp, "mouse", true); if (!e) return;
+  if (e.dropRun === dropRun && performance.now() - dropAtT < 1500) { dropAtT = performance.now(); return; }
+  slap(e);
 }
 function panTo(g0, lp) { camBasis(); var g = groundAt(lp[0], lp[1]); cam.tx += g0[0] - g[0]; cam.tz += g0[1] - g[1]; clampCam(); camBasis(); }
 function twoPts() { var ids = Object.keys(ptrs), r = cv.getBoundingClientRect(); return [[ptrs[ids[0]].x - r.left, ptrs[ids[0]].y - r.top], [ptrs[ids[1]].x - r.left, ptrs[ids[1]].y - r.top]]; }
@@ -6500,6 +6583,7 @@ cv.addEventListener("pointerdown", function (ev) {
   if (count > 1) return;
   camBasis();
   if (possessed) {
+    if (type === "mouse" && document.pointerLockElement !== cv && cv.requestPointerLock && !FP.noLock) { fpLock(); if (fpOn()) { if (ev.button === 0) pAttack = true; return; } }
     if (type === "mouse" && ev.button === 0) pAttack = true;
     drag = { kind: "rotate", x: lp[0] }; return;
   }
@@ -6509,6 +6593,7 @@ cv.addEventListener("pointerdown", function (ev) {
   if (type === "mouse" && ev.altKey) { drag = { kind: "rotate", x: lp[0] }; return; }
   if (cfg.duel) { CINE.user = 10; CINE.tx = null; drag = { kind: "tap", g: groundAt(lp[0], lp[1]) }; return; } /* the duel: the viewer only moves the camera */
   if (isPaintTool(tool)) { startPaint(lp); return; }
+  if (type === "mouse" && smartDig(lp)) { paint.tool = "dig"; startPaint(lp); return; }
   drag = { kind: "tap", g: groundAt(lp[0], lp[1]) };
   /* press and hold without moving: the info card for what's under the finger */
   var hp = ptrs[ev.pointerId], hd = drag; clearTimeout(holdT);
@@ -6571,6 +6656,8 @@ window.addEventListener("keydown", function (ev) {
   if (c === "Tab") { ev.preventDefault(); var order = ["rooms", "spells", "traps", "creatures"]; setTab(order[(order.indexOf(tab) + (ev.shiftKey ? 3 : 1)) % 4]); setDock(true); return; }
   if (possessed && (c === "Space" || c === "Enter")) { ev.preventDefault(); pAttack = true; return; }
   if (possessed && c === "Escape") { stopPossess(); return; }
+  if (possessed && c === "KeyV") { opts.possView = opts.possView === "third" ? "first" : "third"; saveOpts(); return; }
+  if (c === "Escape" && !goldPan.hidden) { toggleGold(false); return; }
   if (c === "Escape" && !listEl.hidden) { toggleList(false); return; }
   if (c === "Escape" && tool === "hand" && !held.length && !possessed) { openPause(); return; }
   if (c === "Escape") { setTool("hand"); return; }
@@ -6658,10 +6745,10 @@ $("btnHome").addEventListener("click", function () { focusOn(heart.x, heart.z - 
 var wasPaused = false;
 function helpKeys() {
   var k = function () { return Array.prototype.map.call(arguments, kbText).filter(Boolean).join(", ") || "No key"; };
-  $("helpKeys").innerHTML = [["Left click", "Lift a creature, or keep a hero's or room's details open"], ["Right click", "Drop a creature, slap one, or put a spell away"], ["Right drag, arrows", "Move the view (also " + k("panUp", "panLeft", "panDown", "panRight") + ")"],
-    ["Wheel", "Zoom. Right in, the view drops low (also " + k("zoomIn", "zoomOut") + ")"], ["Middle drag", "Rotate (also " + k("rotL", "rotR") + ")"], [k("hand", "slap", "dig", "sell"), "Hand, Slap, Dig, Sell"],
+  $("helpKeys").innerHTML = [["Left click or drag", "On rock or gold: dig it. On a dig mark: take it off"], ["Left click", "Lift a creature, or keep a hero's or room's details open"], ["Right click", "Drop what you hold, slap a creature, or put a tool or spell away"], ["Right drag, arrows", "Move the view (also " + k("panUp", "panLeft", "panDown", "panRight") + ")"],
+    ["Wheel", "Zoom. Right in, the view drops low (also " + k("zoomIn", "zoomOut") + ")"], ["Middle drag", "Rotate (also " + k("rotL", "rotR") + ")"], [k("sell"), "Sell, also the coin beside the map"],
     ["Tab, 1 to 9", "Switch tab, pick a card"], [k("room:1") + "...", "Pick a room from any tab"], [k("spell:summon") + "...", "Pick a spell or trap from any tab"], [k("list"), "Creature list"], [k("next"), "Next creature that needs you"],
-    [k("pause", "speed", "fire"), "Pause, game speed, go to fire"], [k("save1", "view1"), "Save a view, go back to it"], ["Possess", "Move keys to walk, click or Space to strike, Escape to release"]
+    [k("pause", "speed", "fire"), "Pause, game speed, go to fire"], [k("save1", "view1"), "Save a view, go back to it"], ["Possess", "Mouse to look, move keys to walk, click or Space to strike, V to change the view, Escape to leave"], [k("gold"), "Gold over time"]
   ].map(function (r) { return "<dt>" + escH(r[0]) + "</dt><dd>" + escH(r[1]) + "</dd>"; }).join("");
 }
 function openHelp() { helpKeys(); wasPaused = paused; if (!paused) togglePause(); $("help").hidden = false; $("helpClose").focus(); }
@@ -6749,6 +6836,35 @@ function animateWorld(t, dt) {
 }
 var AMB_SND = { drip: 1, cluck: 1, page: 1, thwack: 1, crackle: 1, anvil: 1, wind: 1, chime: 1, chain: 1, snore: 1 }, ambMul = 1, ZOOM_SND = 11;
 var rdtA = 0.016, ambT = 1, roomSndTiles = [], roomSndDirty = true;
+var BNC = { t: 0, src: new Float32Array(N * 3), a: new Float32Array(N * 3), b: new Float32Array(N * 3), cur: new Float32Array(N * 3), px: new Uint16Array(N * 4), on: false };
+/* what a floor adds to the light it throws back */
+var BNC_TINT = {}; BNC_TINT[R_TREAS] = [1.25, 1.05, 0.55]; BNC_TINT[R_GRAVE] = [0.8, 1, 0.8]; BNC_TINT[R_TEMPLE] = [1.15, 1.05, 0.9]; BNC_TINT[R_LIB] = [1.05, 0.95, 0.85]; BNC_TINT[R_TRAIN] = [1.1, 1.05, 0.9]; BNC_TINT[R_PRISON] = [0.8, 0.85, 0.9];
+function bounceTick(dt) {
+  var B = THREE.BOUNCE; if (!B) return;
+  B.k.z = opts.pc.bounce === "off" ? 0 : 3.8; /* 1.2 in the game's light units: every light here is times PI */ if (!B.k.z) return;
+  BNC.t -= dt; if (BNC.t > 0) return; BNC.t = 0.12;
+  var S = BNC.src, A = BNC.a, O = BNC.b, i, n, k, x, y; S.fill(0);
+  function put(px, pz, r, g, b) { var X = Math.floor(px), Y = Math.floor(pz); if (!inb(X, Y)) return; var m = Y * W + X; if (cfg.fog && !explored[m]) return; m *= 3; S[m] += r; S[m + 1] += g; S[m + 2] += b; }
+  if (heart) { var hp = 0.4 + 0.6 * heart.hp / heart.maxhp; put(heart.x, heart.z, 3.2 * hp, 1.35 * hp, 0.45 * hp); }
+  if (rheart && rheart.hp > 0) put(rheart.x, rheart.z, 0.5, 2.1, 1.9);
+  if (altar && altar.hp > 0 && altar.tile >= 0) put(altar.x, altar.z, 2, 1.8, 1.2);
+  if (portalTile >= 0 && owner[portalTile] === ME) put(tcx(portalTile), tcz(portalTile), 0.9, 0.55, 1.5);
+  for (i = 0; i < flameList.length; i++) { var f = flameList[i], q = 0.16 + Math.min(0.2, f[3]) * 2.6; put(f[0], f[2], q, q * 0.52, q * 0.2); }
+  for (n = 0; n < N; n++) if ((tiles[n] === T_LAVA || (tiles[n] === T_FLOOR && under[n] === T_LAVA)) && (!cfg.fog || explored[n])) { S[n * 3] += 0.42; S[n * 3 + 1] += 0.13; S[n * 3 + 2] += 0.03; }
+  A.set(S);
+  for (k = 0; k < 9; k++) { /* each pass hands light on to the open tiles beside it; walls stop it */
+    for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) {
+      n = y * W + x; if (tiles[n] !== T_FLOOR && !liquid(tiles[n])) continue;
+      var m = n * 3, u = m - W * 3, d = m + W * 3, tn = BNC_TINT[room[n]];
+      for (i = 0; i < 3; i++) O[m + i] = S[m + i] + 0.215 * (A[m - 3 + i] + A[m + 3 + i] + A[u + i] + A[d + i]) * (tn ? Math.min(1.12, tn[i]) : 1);
+    }
+    var sw = A; A = O; O = sw;
+  }
+  var C = BNC.cur, P = BNC.px, hf = THREE.DataUtils.toHalfFloat;
+  for (n = 0; n < N; n++) { var op = tiles[n] === T_FLOOR || liquid(tiles[n]), pk = op ? Math.max(A[n * 3], A[n * 3 + 1], A[n * 3 + 2]) : 0, sq = pk > 0 ? Math.min(1.15, 0.8 * Math.sqrt(pk)) / pk : 0; /* the square root carries a little of it far down the halls */ for (i = 0; i < 3; i++) { m = n * 3 + i; C[m] += (A[m] * sq - C[m]) * (BNC.on ? 0.3 : 1); P[n * 4 + i] = hf(C[m]); } P[n * 4 + 3] = 15360; }
+  if (!BNC.on) { BNC.on = true; B.tex.dispose(); B.tex.image = { data: P, width: W, height: H }; B.k.x = 1 / W; B.k.y = 1 / H; }
+  B.tex.needsUpdate = true;
+}
 function lavaScan() {
   var B = {}, out = [];
   for (var n = 0; n < N; n++) { var t0 = tiles[n] === T_FLOOR && under[n] ? under[n] : tiles[n]; if (t0 !== T_LAVA) continue;
@@ -6757,6 +6873,7 @@ function lavaScan() {
   LAVA.blocks = out;
 }
 function lavaTick(t, dt) {
+  bounceTick(dt);
   LAVA.t -= dt; if (LAVA.t <= 0) { LAVA.t = 1; lavaScan(); }
   var L = LAVA.blocks, near = [];
   for (var i = 0; i < L.length; i++) { var d = (L[i][0] - cam.tx) * (L[i][0] - cam.tx) + (L[i][1] - cam.tz) * (L[i][1] - cam.tz); if (d < 400 && (!cfg.fog || seen(ti({ x: L[i][0], z: L[i][1] })))) near.push([d, L[i], i]); }
@@ -6834,7 +6951,11 @@ function voice(e, kind) {
   tone(f, d, P0[1], 0.07 * v, { to: f * (kind === "hurt" ? 0.6 : kind === "attack" ? 0.8 : 1.3), lp: 1600 });
   if (e.type === "gnarl" || e.type === "ashdrake") noise(d, 0.08 * v, "lowpass", 500, { to: 200 });
 }
+var VIEWF = new THREE.Frustum(), VIEWM = new THREE.Matrix4(), VIEWS = new THREE.Sphere(new THREE.Vector3(), 2.4);
+/* a unit well out of the picture is neither drawn nor animated: with a full dungeon that was most of the cost of a frame */
+function outOfView(x, z) { VIEWS.center.set(x, 0.6, z); return !VIEWF.intersectsSphere(VIEWS); }
 function updateEntityMeshes(dt, t) {
+  camera.updateMatrixWorld(); VIEWF.setFromProjectionMatrix(VIEWM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (var i = 0; i < ents.length; i++) {
     var e = ents[i], m = e.mesh, ud = m.userData, U = UT[e.type];
     if (e.held || e.dead || (foreign(e) && !visNow(e))) { m.visible = false; e.bar.visible = false; continue; }
@@ -6851,6 +6972,7 @@ function updateEntityMeshes(dt, t) {
     var lift = U.hover ? 0.1 + Math.sin(t * 3 + e.id) * 0.05 : moving ? Math.abs(Math.sin(e.anim)) * 0.06 : 0;
     if (e.carriedBy) lift = 0.5;
     m.position.set(e.x + e.ox, lift, e.z + e.oz);
+    if (outOfView(e.x, e.z) || (e === possessed && fpOn())) { m.visible = false; e.bar.visible = false; m.rotation.y = e.heading; continue; }
     var da = e.heading - m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
     m.rotation.y += da * Math.min(1, dt * 12);
     m.rotation.z = e.st === "sleep" || e.ko ? 1.25 : 0;
@@ -6904,14 +7026,81 @@ function updateEntityMeshes(dt, t) {
     }
   }
 }
+/* ---------- the mouse pointer: a picture for what a click would do, and the creatures in your hand beside it ---------- */
+var CURS = (function () {
+  var O = 'stroke="#140a05" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"', S = "#cfc6b8", WD = "#9a6a3c", SK = "#e9b98c";
+  var hand = '<path d="M11 20V9.5a2.2 2.2 0 0 1 4.4 0V7.200a2.200 2.200 0 0 1 4.400 0v1.500a2.200 2.200 0 0 1 4.400 0v2.300a2.100 2.100 0 0 1 4.200 0V22c0 6-3.600 9.500-9 9.500-4.500 0-6.600-1.900-8.600-5.300L6.600 20.600c-1.300-2.400 1.600-4.300 3.300-2.200z" fill="' + SK + '" ' + O + '/><path d="M15.400 10v7M19.800 9v8M24.200 11v6.500" fill="none" stroke="#8a5a38" stroke-width="1.500" stroke-linecap="round"/>';
+  var fist = '<path d="M9 14.500a2.700 2.700 0 0 1 5-1.500 2.600 2.600 0 0 1 4.800-.4 2.600 2.600 0 0 1 4.800.6 2.500 2.500 0 0 1 4.400 1.900V22c0 5.500-3.600 9-9 9-6 0-10-3.600-10-9z" fill="' + SK + '" ' + O + '/><path d="M14 14v5M18.800 13.500v5.500M23.600 14v5" fill="none" stroke="#8a5a38" stroke-width="1.500" stroke-linecap="round"/><path d="M9.500 21c3-1.800 6-1.600 8 .6" fill="none" stroke="#8a5a38" stroke-width="1.600" stroke-linecap="round"/>';
+  var pick = '<path d="M12 10 31 33.500" stroke="#140a05" stroke-width="7" stroke-linecap="round"/><path d="M12 10 31 33.500" stroke="' + WD + '" stroke-width="3.600" stroke-linecap="round"/><path d="M3 21C2.500 11 9.500 3.500 22 3c-4 2.200-6.200 4-8 6.200S6.200 15 3 21z" fill="' + S + '" ' + O + '/><path d="M5.500 14.500C8 9 12 6 17 4.800" fill="none" stroke="#fff6e6" stroke-width="1.300" stroke-linecap="round" opacity=".8"/>';
+  var L = {
+    arrow: ['<path d="M4 3l19 9.500-8 2.500-3.500 8z" fill="#ffb35c" ' + O + '/>', 4, 3],
+    hand: [hand, 17, 12], fist: [fist, 17, 16],
+    drop: [fist + '<path d="M18 33v4M14.500 35l3.500 3.500 3.500-3.500" fill="none" stroke="#ffb35c" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>', 17, 30],
+    nodrop: [fist + '<circle cx="30" cy="31" r="6.500" fill="#c43a28" ' + O + '/><path d="M27 31h6" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/>', 17, 30],
+    dig: [pick, 4, 20],
+    undig: [pick + '<path d="M25 5l9 9M34 5l-9 9" stroke="#140a05" stroke-width="5.500" stroke-linecap="round"/><path d="M25 5l9 9M34 5l-9 9" stroke="#ff6a50" stroke-width="2.800" stroke-linecap="round"/>', 4, 20],
+    look: ['<circle cx="15" cy="15" r="10" fill="rgba(160,205,240,.35)" stroke="#140a05" stroke-width="6"/><circle cx="15" cy="15" r="10" fill="none" stroke="#e0b060" stroke-width="2.800"/><path d="M23 23l10 10" stroke="#140a05" stroke-width="7" stroke-linecap="round"/><path d="M23 23l10 10" stroke="' + WD + '" stroke-width="3.600" stroke-linecap="round"/>', 15, 15],
+    slap: ['<g transform="rotate(-28 18 20)">' + hand + '</g><path d="M29 6l3-3M32 12l4-1M25 4l1-4" stroke="#ffb35c" stroke-width="2.400" stroke-linecap="round"/>', 13, 12],
+    sell: ['<circle cx="17" cy="18" r="12" fill="#f0b93a" ' + O + '/><circle cx="17" cy="18" r="8" fill="none" stroke="#a87414" stroke-width="1.800"/><path d="M17 13v10M13.500 19.500 17 23l3.500-3.500" fill="none" stroke="#6a4408" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>', 17, 18],
+    build: ['<path d="M15 14 31 33" stroke="#140a05" stroke-width="7" stroke-linecap="round"/><path d="M15 14 31 33" stroke="' + WD + '" stroke-width="3.600" stroke-linecap="round"/><path d="M3 14 14 4l9 9-4 4-3-1-7 6z" fill="' + S + '" ' + O + '/>', 5, 17],
+    spell: ['<path d="M18 2l3.500 11.500L33 17l-11.500 3.500L18 32l-3.500-11.500L3 17l11.500-3.500z" fill="#c59bff" ' + O + '/><circle cx="18" cy="17" r="3" fill="#fff"/>', 18, 17]
+  }, C = {};
+  for (var k in L) C[k] = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">' + L[k][0] + "</svg>") + '") ' + L[k][1] + " " + L[k][2] + ", auto";
+  return C;
+})();
+var curNow = "";
+function setCursor(k) { if (k === curNow) return; curNow = k; cv.style.cursor = CURS[k] || k || CURS.arrow; }
+function mouseCursor(e, n, t) {
+  var own = e && !foreign(e);
+  setCursor(possessed ? "crosshair" : t === "dig" ? (paint.on ? (paint.mode ? "dig" : "undig") : n >= 0 && digTarget(n) ? (mark[n] ? "undig" : "dig") : held.length ? "nodrop" : "dig")
+    : t === "sell" ? "sell" : t === "slap" ? "slap" : isPaintTool(t) ? "build" : t.indexOf("spell:") === 0 ? "spell"
+    : own ? (held.length ? "fist" : "hand") : held.length ? (n >= 0 && passable(n) && owner[n] === ME ? "drop" : "nodrop") : e ? "look"
+    : n >= 0 && seen(n) && (struct[n] || trap[n] || (room[n] && !isBr(room[n]))) ? "look" : "arrow");
+}
+/* small portraits of every unit, painted once behind the loading screen (letters stand in until then) */
+var FACES = {};
+function crFace(t, cls) { var U = UT[t]; return FACES[t] ? '<span class="' + (cls || "ic-chip") + ' face" style="background-color:' + U.col + ';background-image:url(' + FACES[t] + ')"></span>' : '<span class="' + (cls || "ic-chip") + '" style="background:' + U.col + '">' + U.name.charAt(0) + "</span>"; }
+function paintFaces() {
+  var Z = 112, rt = new THREE.WebGLRenderTarget(Z, Z, { samples: 4 }), sc = new THREE.Scene(), cm = new THREE.PerspectiveCamera(24, 1, 0.01, 50), px = new Uint8Array(Z * Z * 4), rt0 = renderer.getRenderTarget(), cc = new THREE.Color(), ca = renderer.getClearAlpha(); renderer.getClearColor(cc);
+  sc.add(new THREE.HemisphereLight(0xffe8d0, 0x3a2a20, 0.9)); var dl = new THREE.DirectionalLight(0xfff0dc, 1); dl.position.set(-1.5, 2, 3); sc.add(dl);
+  var c2 = document.createElement("canvas"); c2.width = c2.height = Z; var g2 = c2.getContext("2d"), v = new THREE.Vector3();
+  Object.keys(UT).forEach(function (t) {
+    if (FACES[t]) return;
+    try {
+      var u = buildFromModel(t) || makeUnit(t), ud = u.userData, lo = 1e9, hi = -1e9, hd = null, w = CR_HEADS[t]; if (ud.mixer) ud.mixer.update(0.4);
+      u.updateMatrixWorld(true); u.traverse(function (o) { if (o.isBone) { o.getWorldPosition(v); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); if (w ? o.name === w : /Head$/.test(o.name)) hd = v.clone(); } });
+      if (!hd) { var bx = new THREE.Box3().setFromObject(u); lo = bx.min.y; hi = bx.max.y; hd = new THREE.Vector3(0, lo + (hi - lo) * 0.8, 0); }
+      var size = (hi - lo) * (t === "ashdrake" ? 0.85 : 0.5), dist = size / 2 / Math.tan(12 * Math.PI / 180), a = 0.45;
+      u.children.forEach(function (o) { if (o.geometry === gPlane || o.geometry === gDisc) o.visible = false; });
+      hd.y += size * 0.09; cm.position.set(hd.x + Math.sin(a) * dist, hd.y + size * 0.15, hd.z + Math.cos(a) * dist); cm.lookAt(hd); sc.add(u);
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cm); renderer.readRenderTargetPixels(rt, 0, 0, Z, Z, px); sc.remove(u);
+      var im = g2.createImageData(Z, Z); for (var y = 0; y < Z; y++) im.data.set(px.subarray((Z - 1 - y) * Z * 4, (Z - y) * Z * 4), y * Z * 4); g2.putImageData(im, 0, 0); FACES[t] = c2.toDataURL("image/png");
+    } catch (e) { console.warn("portrait " + t + ": " + e); }
+  });
+  renderer.setRenderTarget(rt0); renderer.setClearColor(cc, ca); rt.dispose();
+}
+var CR_HEADS = { gravewight: "Bone_017", cinderwisp: "Bone_016", ashdrake: "Bone_024" }; /* the numbered rigs */
+/* what you hold hangs beside the pointer: the one that drops next is first and largest */
+var heldEl = document.createElement("div"); heldEl.id = "heldFan"; heldEl.hidden = true; heldEl.setAttribute("aria-hidden", "true"); document.body.appendChild(heldEl);
+var heldAt = [0, 0];
+function heldMove() { heldEl.style.transform = "translate3d(" + Math.round(Math.min(heldAt[0] + 22, innerWidth - heldEl.offsetWidth - 6)) + "px," + Math.round(Math.min(heldAt[1] + 14, innerHeight - heldEl.offsetHeight - 6)) + "px,0)"; }
+window.addEventListener("pointermove", function (ev) { if (ev.pointerType !== "mouse") return; heldAt = [ev.clientX, ev.clientY]; if (!heldEl.hidden) heldMove(); }, { passive: true });
+function heldDraw() {
+  var on = held.length > 0 && lastType === "mouse" && !possessed; heldEl.hidden = !on; if (!on) { if (heldEl._h) heldEl.innerHTML = heldEl._h = ""; return; }
+  var h = held.slice().reverse().map(function (e, i) { return '<div class="hf' + (i ? "" : " next") + '">' + crFace(e.type, "hf-face") + "<b>" + e.level + '</b><i style="width:' + Math.round(clamp(e.hp / e.maxhp, 0, 1) * 100) + '%"></i></div>'; }).join("");
+  if (heldEl._h !== h) { heldEl._h = h; heldEl.innerHTML = h; } heldMove();
+}
 function updateHover() {
   var hw = hoverEnt, hr = hoverRoom; updateHover2(); if (hoverEnt !== hw || hoverRoom !== hr) pcSum(true);
 }
 var hoverRoom = -1;
 function updateHover2() {
   hoverEnt = null; hoverRoom = -1; hoverMesh.visible = false; spellRing.visible = false; selRing.visible = false;
+  if (drag && /pan|rotate/.test(drag.kind)) setCursor("grabbing"); else if (cfg.duel || overlayOpen()) setCursor("");
   if (!hoverOn || lastType !== "mouse" || gest || (drag && (drag.kind === "pan" || drag.kind === "rpan" || drag.kind === "rotate"))) { tooltipEl.hidden = true; return; }
-  var lp = [hoverX, hoverY], e = unitAt(lp, "mouse", false), n = pickTile(hoverX, hoverY);
+  var lp = [hoverX, hoverY], e = paint.on ? null : unitAt(lp, "mouse", false, held.length ? 12 : 0), n = pickTile(hoverX, hoverY), tool = paint.tool || curTool();
+  if (tool === "hand" && !e && digTarget(n) && !possessed && !cfg.duel) tool = "dig";
+  mouseCursor(e, n, tool);
   hoverEnt = e; if (!e && n >= 0 && seen(n) && room[n] && !isBr(room[n]) && !isPaintTool(tool) && !held.length) hoverRoom = n;
   if (e) { selRing.visible = true; selRing.position.set(e.x + e.ox, 0.03, e.z + e.oz); var rs = 0.3 * (UT[e.type].scale || 1); selRing.scale.set(rs, rs, rs); }
   if (n >= 0 && (isPaintTool(tool) || tool.indexOf("spell:") === 0 || (tool === "hand" && held.length))) {
@@ -6932,14 +7121,14 @@ function updateHover2() {
     var U = UT[e.type];
     html = "<b>" + U.name + "</b> <span class='dim'>Level " + e.level + "</span><br>" + Math.ceil(e.hp) + " / " + e.maxhp + " health<br><span class='dim'>" + statusText(e) + "</span>";
     if (e.side === CR) { var hp2 = Math.round((e.happy || 0) * 100); html += "<br>Mood: " + (hp2 >= 75 ? "Happy" : hp2 >= 45 ? "Content" : hp2 >= 25 ? "Unhappy" : "Furious") + " <span class='dim'>(" + hp2 + "%)</span>"; (e.moodWhy || []).forEach(function (w) { html += "<br><span class='dim'>" + (w[0] === "+" ? "+ " + w.slice(1) : w[0] === "-" ? "− " + w.slice(1) : w) + "</span>"; }); }
-  } else if (n >= 0 && !paint.on) html = tileText(n);
+  } else if (n >= 0 && !paint.on && !held.length) html = tileText(n);
   if (!html) { tooltipEl.hidden = true; return; }
   if (tooltipEl._h !== html) { tooltipEl._h = html; tooltipEl.innerHTML = html; }
   tooltipEl.hidden = false;
-  var tw = tooltipEl.offsetWidth, th = tooltipEl.offsetHeight, x = hoverX + 16, y2 = hoverY + 18;
+  var tr1 = tooltipEl.getBoundingClientRect(), tw = tr1.width, th = tr1.height, x = hoverX + 26, y2 = hoverY + 26 + (held.length ? heldEl.offsetHeight : 0);
   if (x + tw > vw - 8) x = hoverX - tw - 12;
   if (y2 + th > vh - 8) y2 = hoverY - th - 12;
-  tooltipEl.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y2) + "px)";
+  tooltipEl.style.transform = "translate(" + Math.round(x / UIZ) + "px," + Math.round(y2 / UIZ) + "px)";
 }
 
 /* ---------- info cards: press and hold a creature, hero or tile (UI Phase 3) ---------- */
@@ -6962,7 +7151,7 @@ function infoFollow(e) { INFO.follow = e; INFO.h = ""; if (!infoEl.hidden) rende
 function bar(label, cls, v, max, txt) { var f = max > 0 ? clamp(v / max, 0, 1) : 0; return '<div class="ic-bar"><b>' + label + '</b><span class="meter ' + cls + '"><i style="width:' + (f * 100).toFixed(0) + '%"></i></span><span>' + txt + "</span></div>"; }
 function infoUnitHtml(e) {
   var U = UT[e.type], mine = !foreign(e) && e.side !== "hero", h = "";
-  h += '<div class="ic-head"><span class="ic-chip" style="background:' + U.col + '">' + U.name.charAt(0) + '</span><div><div class="ic-name">' + U.name + '</div><div class="ic-sub">Level ' + e.level + " · " + (e.side === "hero" ? "Hero" : mine ? (e.side === IMP ? "Your worker" : "Your creature") : "The rival keeper's") + "</div></div></div>";
+  h += '<div class="ic-head">' + crFace(e.type) + '<div><div class="ic-name">' + U.name + '</div><div class="ic-sub">Level ' + e.level + " · " + (e.side === "hero" ? "Hero" : mine ? (e.side === IMP ? "Your worker" : "Your creature") : "The rival keeper's") + "</div></div></div>";
   h += '<div class="ic-bars">' + bar("Health", "hp", e.hp, e.maxhp, Math.ceil(Math.max(0, e.hp)) + " / " + e.maxhp);
   if (e.side !== "hero" && e.xp != null) h += e.level >= 10 ? bar("XP", "xp", 1, 1, "Top level") : bar("XP", "xp", e.xp, xpNeed(e.level), Math.floor(e.xp) + " / " + xpNeed(e.level));
   if (mine && e.side === CR) { var hp2 = Math.round((e.happy || 0) * 100); h += bar("Mood", "md", hp2, 100, moodName(hp2)); }
@@ -7170,9 +7359,9 @@ function pcChunkSync() { CHUNKED.forEach(function (m) { if (CHUNK_ON) m.layers.d
    Presets: High, Ultra, Max (default) or Custom (any single setting changed).
    ========================================================= */
 var PC_PRESETS = {
-  high: { res: "1", aa: "msaa4", shadows: "sun", shadowRes: "2048", ao: "on", bloom: "soft", haze: "off", relief: "on", grade: "on", water: "on", dof: "off" },
-  ultra: { res: "native", aa: "msaa4s", shadows: "fire", shadowRes: "4096", ao: "on", bloom: "soft", haze: "on", relief: "on", grade: "on", water: "on", dof: "on" },
-  max: { res: "native", aa: "msaa8s", shadows: "torches", shadowRes: "4096", ao: "high", bloom: "strong", haze: "on", relief: "on", grade: "on", water: "on", dof: "on" }
+  high: { res: "1", aa: "msaa4", shadows: "sun", shadowRes: "2048", ao: "on", bloom: "soft", haze: "off", relief: "on", grade: "on", water: "on", dof: "off", bounce: "on" },
+  ultra: { res: "native", aa: "msaa4s", shadows: "fire", shadowRes: "4096", ao: "on", bloom: "soft", haze: "on", relief: "on", grade: "on", water: "on", dof: "on", bounce: "on" },
+  max: { res: "native", aa: "msaa8s", shadows: "torches", shadowRes: "4096", ao: "high", bloom: "strong", haze: "on", relief: "on", grade: "on", water: "on", dof: "on", bounce: "on" }
 };
 if (!opts.pcp || (opts.pcp !== "custom" && !PC_PRESETS[opts.pcp])) opts.pcp = "max";
 opts.pc = Object.assign({}, PC_PRESETS.max, opts.pcp === "custom" ? opts.pc || {} : PC_PRESETS[opts.pcp]);
@@ -7557,7 +7746,7 @@ function pcApply() {
 /* tests (no GPU): ?hold stops drawing until __ed.draw() asks for frames */
 GFX.hold = /[?&]hold\b/.test(location.search);
 function gfxRender(dt) {
-  if (GFX.hold && !GFX.once) return; GFX.once = false;
+  if ((GFX.hold || GFX.bench) && !GFX.once) return; GFX.once = false;
   renderer.info.autoReset = false; renderer.info.reset(); /* counted over every pass of the frame */
   if (VW && VW.open) { vwTick(dt); renderer.render(VW.scene, VW.cam); return; }
   GFX.scanT -= dt; if (GFX.scanT <= 0) { GFX.scanT = 1; gfxScan(); }
@@ -7725,7 +7914,7 @@ function bestCrHtml() {
   var b = null; ents.forEach(function (e) { if (e.dead || e.side !== CR || foreign(e)) return; if (!b || e.level > b.level || (e.level === b.level && e.xp > b.xp)) b = e; });
   if (!b) return "";
   var U = UT[b.type];
-  return '<div class="best-cr"><span class="ic-chip" style="background:' + U.col + '">' + U.name.charAt(0) + "</span><div><small>Your best creature</small><b>" + U.name + "</b> <span>level " + b.level + "</span></div></div>";
+  return '<div class="best-cr">' + crFace(b.type) + "<div><small>Your best creature</small><b>" + U.name + "</b> <span>level " + b.level + "</span></div></div>";
 }
 function statsHtml(list) { return '<dl class="stats">' + list.map(function (s) { return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + "</dd></div>"; }).join("") + "</dl>"; }
 /* =========================================================
@@ -7972,11 +8161,13 @@ var SCREENS = {
       '<div class="sheet-actions"><button class="btn-main" data-act="kbdone">Done</button><button class="btn-sec" data-act="kbreset">Use the default keys</button></div>';
   },
   options: function () {
-    return "<h2>Options</h2>" + '<section class="grp"><h3>Sound</h3>' +
+    var T = optTab, sec = function (id, html) { return T === id ? '<section class="grp">' + html + "</section>" : ""; };
+    return '<h2>Options</h2><div class="opt-tabs" role="tablist">' + [["gfx", "Graphics"], ["snd", "Sound"], ["ctl", "Controls"], ["game", "Game"]].map(function (q) { return '<button role="tab" data-act="optTab" data-arg="' + q[0] + '" aria-selected="' + (T === q[0]) + '">' + q[1] + "</button>"; }).join("") + "</div>" +
+      sec("snd",
       field("Volume", segHtml("vol", opts.vol, [[0, "Off"], [0.4, "Low"], [0.8, "Medium"], [1, "High"]], "opt")) +
       field("Music", segHtml("musVol", opts.musVol, [[0, "Off"], [0.3, "Low"], [0.6, "Medium"], [1, "High"]], "opt")) +
-      field("Sound effects", segHtml("sfxVol", opts.sfxVol, [[0, "Off"], [0.4, "Low"], [0.85, "Medium"], [1, "High"]], "opt")) +
-      '</section><section class="grp"><h3>Graphics</h3>' +
+      field("Sound effects", segHtml("sfxVol", opts.sfxVol, [[0, "Off"], [0.4, "Low"], [0.85, "Medium"], [1, "High"]], "opt"))) +
+      sec("gfx", field("Best for this PC", '<div><button class="btn-sec" data-act="bench">Run the benchmark</button></div>') +
       field("Preset", segHtml("pcp", opts.pcp, [["high", "High"], ["ultra", "Ultra"], ["max", "Max"], ["custom", "Custom"]], "opt")) +
       field("Resolution", segHtml("pc_res", opts.pc.res, [["0.75", "75%"], ["1", "100%"], ["native", "Native"], ["ss", "Supersample"]], "opt")) +
       field("Anti-aliasing", segHtml("pc_aa", opts.pc.aa, [["off", "Off"], ["msaa4", "MSAA 4x"], ["msaa4s", "4x + SMAA"], ["msaa8s", "8x + SMAA"]], "opt")) +
@@ -7987,21 +8178,28 @@ var SCREENS = {
       field("Light haze", segHtml("pc_haze", opts.pc.haze, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Water reflections", segHtml("pc_water", opts.pc.water, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Close-up blur", segHtml("pc_dof", opts.pc.dof, [["off", "Off"], ["on", "On"]], "opt")) +
+      field("Bounced light", segHtml("pc_bounce", opts.pc.bounce, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Surface relief", segHtml("pc_relief", opts.pc.relief, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Colour grade", segHtml("pc_grade", opts.pc.grade, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Frame rate", segHtml("fps", opts.fps ? "on" : "off", [["off", "Hidden"], ["on", "Shown"]], "opt")) +
       field("Creature models", segHtml("creatures", opts.creatures, [["sculpted", "New"], ["classic", "Classic"]], "opt")) +
       field("Hero models", segHtml("heroes", opts.heroes, [["sculpted", "New"], ["kaykit", "KayKit"]], "opt")) +
-      field("Particles", segHtml("particles", opts.particles, [["full", "Full"], ["low", "Reduced"]], "opt")) +
-      '</section><section class="grp"><h3>Controls</h3>' +
+      field("Particles", segHtml("particles", opts.particles, [["full", "Full"], ["low", "Reduced"]], "opt"))) +
+      sec("ctl",
       field("Keys", '<div><button class="btn-sec" data-act="controls">See and change keys</button></div>') +
       field("Edge scrolling", segHtml("edge", opts.edge || "fs", [["off", "Off"], ["fs", "In full screen"], ["on", "Always"]], "opt")) +
-      '</section><section class="grp"><h3>Game</h3>' +
+      field("Possession view", segHtml("possView", opts.possView || "first", [["first", "First person"], ["third", "From behind"]], "opt")) +
+      field("Mouse look speed", segHtml("look", opts.look || 1, [[0.6, "Slow"], [1, "Normal"], [1.6, "Fast"]], "opt"))) +
+      sec("game", field("Interface size", segHtml("uiscale", opts.uiscale || "auto", [["auto", "Automatic"], ["1", "100%"], ["1.25", "125%"], ["1.5", "150%"], ["1.75", "175%"], ["2", "200%"]], "opt")) +
       field("Close-up camera", segHtml("lowcam", opts.lowcam === false ? "off" : "on", [["on", "Low angle"], ["off", "Fixed angle"]], "opt")) +
       field("Control hints", segHtml("hints", opts.hints ? "on" : "off", [["on", "Shown"], ["off", "Hidden"]], "opt")) +
       field("Starting speed", segHtml("speed", opts.speed, [[1, "&times;1"], [2, "&times;2"], [3, "&times;3"]], "opt")) +
-      field("Campaign progress", '<div><button class="btn-sec danger" data-act="reset">' + (pendingReset ? "Press again to erase all embershards and upgrades" : "Reset embershards and upgrades") + "</button></div>") +
-      '</section><div class="sheet-actions"><button class="btn-main" data-act="back">Done</button></div>';
+      field("Campaign progress", '<div><button class="btn-sec danger" data-act="reset">' + (pendingReset ? "Press again to erase all embershards and upgrades" : "Reset embershards and upgrades") + "</button></div>")) + '<div class="sheet-actions"><button class="btn-main" data-act="back">Done</button></div>';
+  },
+  bench: function (a) {
+    if (!a) return '<h2>Benchmark</h2><p id="benchMsg">Drawing the dungeon at each quality level. The picture will freeze now and then for about half a minute.</p><div class="bench" id="benchRows"></div>';
+    return "<h2>Benchmark</h2><p>" + a.text + '</p><table class="bench-t"><thead><tr><th>Quality</th><th>Time a frame</th><th>Frames a second</th></tr></thead><tbody>' + a.rows.map(function (r) { return "<tr" + (r[0] === a.pick ? ' class="on"' : "") + "><td>" + r[1] + "</td><td>" + r[2].toFixed(1) + " ms</td><td>" + Math.round(1000 / r[2]) + "</td></tr>"; }).join("") +
+      '</tbody></table><p class="dim-p">Measured at ' + a.size + ' in the dungeon you are in. Big fights and full dungeons cost more.</p><div class="sheet-actions"><button class="btn-sec" data-act="optTab" data-arg="gfx">Keep my settings</button><button class="btn-main" data-act="benchUse" data-arg="' + a.pick + '">Use ' + a.name + "</button></div>";
   },
   cleared: function () {
     var h = endEmblem(true) + "<h2>Depth " + run.depth + " cleared</h2>" + trail(run.depth + 1) +
@@ -8070,7 +8268,7 @@ function showScreen(name, arg) {
   screenName = name; menuSheet.innerHTML = SCREENS[name](arg);
   menuSheet.classList.toggle("small", name === "pause");
   menuSheet.classList.toggle("mainmenu", name === "main");
-  menuSheet.classList.toggle("long", /^(skirmish|options|controls|multiplayer|campaign|slots|cleared)$/.test(name));
+  menuSheet.classList.toggle("long", /^(skirmish|options|bench|controls|multiplayer|campaign|slots|cleared)$/.test(name));
   menuOv.classList.toggle("live", name === "main" && mode === "none");
   menuOv.hidden = false; tooltipEl.hidden = true; menuOv.scrollTop = 0;
   if (lastType === "mouse") { var f = menuSheet.querySelector("button:not([disabled])"); if (f) try { f.focus({ preventScroll: true }); } catch (e) {} }
@@ -8084,6 +8282,29 @@ function slotCount() { var c = 0; try { for (var i = 1; i <= SLOTS; i++) if (loc
 function saveLabel(d) {
   var c = d.cfg || {};
   return (d.mode === "campaign" && d.run ? "Campaign, depth " + d.run.depth + " of " + RUN_DEPTHS + (c.label ? " (" + c.label + ")" : "") : c.showcase ? "Showcase" : c.tutorial ? "Tutorial" : "Skirmish" + (TERRAIN_NAMES[c.terrain] ? ", " + TERRAIN_NAMES[c.terrain] : "")) + ", " + fmtTime(d.elapsed || 0) + " in";
+}
+var optTab = "gfx";
+/* times whole frames at each preset with the graphics card finished before the clock stops, then picks the best one that keeps up with the screen */
+function benchRun() {
+  var keep = [opts.pcp, Object.assign({}, opts.pc)], P = [["high", "High"], ["ultra", "Ultra"], ["max", "Max"]], rows = [], i = 0, gl = renderer.getContext(), px = new Uint8Array(4), hz = 60, was = paused, tick = [], hold = GFX.hold; GFX.bench = true;
+  function fin() { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+  function frameT(t) { tick.push(t); if (tick.length < 32) return requestAnimationFrame(frameT); var d = []; for (var k = 6; k < tick.length; k++) d.push(tick[k] - tick[k - 1]); d.sort(function (a, b) { return a - b; }); hz = Math.min(120, Math.max(60, Math.round(1000 / d[4]))); setTimeout(next, 50); }
+  function stop() { return screenName !== "bench"; }
+  function next() {
+    if (stop()) return done(true); if (i >= P.length) return done();
+    var el = $("benchMsg"); if (el) el.textContent = "Testing " + P[i][1] + " (" + (i + 1) + " of " + P.length + "). The picture may freeze for a few seconds.";
+    setTimeout(function () {
+      opts.pcp = P[i][0]; opts.pc = Object.assign({}, PC_PRESETS[P[i][0]]); applyOpts();
+      var n = 0; (function warm() { GFX.once = true; gfxRender(1 / 60); fin(); if (++n < 14) return setTimeout(warm, 10); /* shaders, shadows and buffers settle first */
+        for (var k = 0, t0 = performance.now(); k < 24; k++) { GFX.once = true; gfxRender(1 / 60); fin(); } rows.push([P[i][0], P[i][1], (performance.now() - t0) / 24]); i++; setTimeout(next, 30); })();
+    }, 60);
+  }
+  function done(quit) {
+    GFX.bench = false; opts.pcp = keep[0]; opts.pc = keep[1]; applyOpts(); last = performance.now(); if (quit) return;
+    var ok = rows.filter(function (r) { return r[2] * 1.25 <= 1000 / hz; }), pick = ok.length ? ok[ok.length - 1] : rows[0]; /* a quarter in hand for fights */
+    showScreen("bench", { rows: rows, pick: pick[0], name: pick[1], size: Math.round(vw * renderer.getPixelRatio()) + " x " + Math.round(vh * renderer.getPixelRatio()), text: ok.length ? pick[1] + " is the best fit: it keeps up with " + hz + " frames a second with room to spare." : "High is the best fit. This PC can't quite hold " + hz + " frames a second at this size, so try Resolution 75% too." });
+  }
+  requestAnimationFrame(frameT);
 }
 var ACTS = {
   slots: function (kind) { slotKind = kind; pendingSlot = pendingDel = ""; slotName = ""; showScreen("slots", kind); },
@@ -8163,11 +8384,14 @@ var ACTS = {
   keepplay: function () { freePlay = true; gameOver = false; hideMenu(); $("end").hidden = true; if (paused) togglePause(); toast("Keep playing as long as you like. Open the menu and choose Next when you're ready.", "good"); },
   nextmap: function () { var k = opts.sk, old = k.seed; k.seed = ""; startSkirmish(); k.seed = old; },
   nextdepth: function () { freePlay = false; gameOver = true; showScreen("cleared"); },
+  optTab: function (t) { optTab = t; pendingReset = false; showScreen("options"); },
+  bench: function () { showScreen("bench"); benchRun(); },
+  benchUse: function (p) { optTab = "gfx"; ACTS.opt("pcp:" + p); },
   opt: function (arg) {
     var p = arg.split(":"), k = p[0], v = p[1];
     if (k === "pcp") { opts.pcp = v; if (PC_PRESETS[v]) opts.pc = Object.assign({}, PC_PRESETS[v]); }
     else if (k.indexOf("pc_") === 0) { opts.pc[k.slice(3)] = v; opts.pcp = "custom"; }
-    else opts[k] = (k === "hints" || k === "fps" || k === "lowcam") ? v === "on" : (k === "speed" || /vol$|Vol$/.test(k)) ? +v : v;
+    else opts[k] = (k === "hints" || k === "fps" || k === "lowcam") ? v === "on" : (k === "speed" || k === "look" || /vol$|Vol$/.test(k)) ? +v : v;
     applyVolumes();
     saveOpts(); applyOpts(); showScreen("options");
     if (k === "creatures") { loadCreatureModels(); swapModels(); }
@@ -8203,7 +8427,7 @@ menuOv.addEventListener("input", function (ev) {
 /* =========================================================
    Game lifecycle, saving
    ========================================================= */
-function resetState() { LD.n++;
+function resetState() { LD.n++; ghReset();
   kDone(); NET.gposs = null; NET.gin = null; NET.keep = false; mpGame = "";
   stopPossess();
   clearEntities();
@@ -8244,7 +8468,7 @@ function newGame(s, carry) {
 function serialize() {
   var arr = function (a) { return Array.prototype.slice.call(a); };
   return {
-    v: 1, gid: gid, w: W, h: H, mode: mode, cfg: cfg, run: run, seed: seed, tiles: arr(tiles), owner: arr(owner), room: arr(room), struct: arr(struct), mark: arr(mark),
+    v: 1, gh: [GH.log, GH.in, GH.wage, GH.spent], gid: gid, w: W, h: H, mode: mode, cfg: cfg, run: run, seed: seed, tiles: arr(tiles), owner: arr(owner), room: arr(room), struct: arr(struct), mark: arr(mark),
     tgold: arr(tgold).map(function (v) { return Math.round(v); }), explored: arr(explored), fort: arr(fort), under: arr(under), trap: arr(trap), doorHp: arr(doorHp).map(function (v) { return Math.round(v); }), digP: arr(digP).map(function (v) { return Math.round(v * 100) / 100; }),
     heartGold: Math.round(heartGold), mana: Math.round(mana), researchIdx: researchIdx, researchPts: researchPts, unlocked: unlocked,
     graves: graves, loose: arr(looseGold).map(function (v) { return Math.round(v); }), waveNo: waveNo, raidT: raidT, payT: payT, portalT: portalT, kills: kills, peakCr: peakCr, elapsed: elapsed,
@@ -8262,7 +8486,7 @@ function load(d) {
   mode = d.mode || "skirmish"; cfg = Object.assign(defaultCfg(), d.cfg || {}); run = d.run || null;
   if (mode === "campaign" && !run) mode = "skirmish";
   HEART_STORE = Math.max(1500, cfg.startGold);
-  seed = d.seed; gid = gidOf(d);
+  seed = d.seed; gid = gidOf(d); if (d.gh) { GH.log = d.gh[0] || []; GH.in = d.gh[1] || 0; GH.wage = d.gh[2] || 0; GH.spent = d.gh[3] || 0; }
   for (var n = 0; n < N; n++) {
     tiles[n] = d.tiles[n]; owner[n] = d.owner[n]; room[n] = d.room[n]; struct[n] = d.struct[n]; mark[n] = d.mark[n];
     tgold[n] = d.tgold[n] || 0; digP[n] = (d.digP && d.digP[n]) || 0;
@@ -8853,7 +9077,7 @@ function ldFrame(now) {
     if (LD.wait === 1) {
       LD.wait = 2; if (K) useK(LOCALK);
       rebuildDirty(); updateCamera(0.001); updateEntityMeshes(0.001, now / 1000); animateWorld(now / 1000, 0.001);
-      scene.add(ldKit()); ldKit().visible = true; if (!GFX.composer) buildComposer();
+      paintFaces(); buildStrip(); scene.add(ldKit()); ldKit().visible = true; if (!GFX.composer) buildComposer();
       WARM.n = -1; WARM.busy = false; GFX.scanT = 1; gfxScan(); pcChunkSync(); return;
     }
     var P = renderer.info.programs, rd = 0; P.forEach(function (q) { if (!q.isReady || q.isReady()) rd++; });
@@ -8978,7 +9202,11 @@ function boot(data) {
   last = performance.now();
   requestAnimationFrame(frame);
 }
-window.__ed = { ld: function () { return { on: LD.on, stage: LD.stage, p: LD.p, log: LD.log.slice(), files: LD.files, programs: renderer.info.programs.length }; }, handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1].forEach(function (sd) { var b = crBone(ud.inner, ud.type, sd), a = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3(); b.getWorldPosition(a); b.parent.getWorldPosition(p); var r = crHandMid(ud.inner, b, c); out.push(b.name + " bone " + a.toArray().map(function (x) { return x.toFixed(3); }) + " mid " + (r ? c.toArray().map(function (x) { return x.toFixed(3); }) : "none") + " forearm " + a.distanceTo(p).toFixed(3) + " gear " + (ud.gear ? ud.gear.map(function (g) { var q = new THREE.Vector3(); g.o.getWorldPosition(q); return g.it.g + ":" + q.toArray().map(function (x) { return x.toFixed(3); }); }).join(" ") : "")); }); return out.join("\n"); }, vwCam: function (yaw, dist, pitch) { VW.spin = false; VW.yaw = yaw; if (dist) VW.dist = VW.distT = dist; if (pitch !== undefined) VW.pitch = pitch; }, vwObj: function () { return VW.obj; }, gearCfg: function () { return CR_GEAR; }, vwRebuild: function () { vwBuild(); vwPlay(); }, gearDbg: function (ud, side) { var b = crBone(ud.inner, ud.type, side || 0), v = new THREE.Vector3(), out = [ud.type, b && b.name]; if (b) { b.getWorldScale(v); out.push(v.x.toFixed(4)); var p = b; while (p) { out.push(p.name + ":" + p.scale.x.toFixed(3)); p = p.parent; } } return out.join(" "); }, duel: function (terr) { startDuel(terr); return cfg.terrain; }, goldNear: function (who) { /* gold and gem tiles within 12 tiles of a fire: who 1 = player, 2 = rival */
+window.__ed = { bounceDbg: function () { BNC.t = 0; try { bounceTick(1); return JSON.stringify({ on: BNC.on, cur: Array.prototype.slice.call(BNC.cur, heart.tile * 3, heart.tile * 3 + 3), flames: flameList.length, t: BNC.t }); } catch (e) { return String(e.stack); } }, curNow: function () { return curNow; }, marks: function () { var c = 0; for (var n = 0; n < N; n++) c += mark[n] ? 1 : 0; return c; }, ptest: function () { /* screen points of something to dig, a unit and a floor tile, for the mouse test */
+    var o = {}, hx = heart.x, hz = heart.z, seenN = {};
+    for (var y = 60; y < vh - 220; y += 12) for (var x = 60; x < vw - 60; x += 12) { if (unitAt([x, y], "mouse", false, 40)) continue; var n = pickTile(x, y); if (n < 0) continue; if (digTarget(n) && seen(n) && !mark[n]) { if (!o.rock) { o.rock = [x, y]; seenN.a = n; } else if (!o.rock2 && n === seenN.a + 1) o.rock2 = [x, y]; } else if (!o.floor && passable(n) && owner[n] === ME && !struct[n]) o.floor = [x, y]; }
+    var u = ents.filter(function (e) { return !foreign(e) && !e.held && e.side === CR; })[0], s = u && project(u.x + u.ox, 0.4 * (UT[u.type].scale || 1), u.z + u.oz); if (s) o.unit = [s[0], s[1]]; return o;
+  }, ld: function () { return { on: LD.on, stage: LD.stage, p: LD.p, log: LD.log.slice(), files: LD.files, programs: renderer.info.programs.length }; }, handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1].forEach(function (sd) { var b = crBone(ud.inner, ud.type, sd), a = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3(); b.getWorldPosition(a); b.parent.getWorldPosition(p); var r = crHandMid(ud.inner, b, c); out.push(b.name + " bone " + a.toArray().map(function (x) { return x.toFixed(3); }) + " mid " + (r ? c.toArray().map(function (x) { return x.toFixed(3); }) : "none") + " forearm " + a.distanceTo(p).toFixed(3) + " gear " + (ud.gear ? ud.gear.map(function (g) { var q = new THREE.Vector3(); g.o.getWorldPosition(q); return g.it.g + ":" + q.toArray().map(function (x) { return x.toFixed(3); }); }).join(" ") : "")); }); return out.join("\n"); }, vwCam: function (yaw, dist, pitch) { VW.spin = false; VW.yaw = yaw; if (dist) VW.dist = VW.distT = dist; if (pitch !== undefined) VW.pitch = pitch; }, vwObj: function () { return VW.obj; }, gearCfg: function () { return CR_GEAR; }, vwRebuild: function () { vwBuild(); vwPlay(); }, gearDbg: function (ud, side) { var b = crBone(ud.inner, ud.type, side || 0), v = new THREE.Vector3(), out = [ud.type, b && b.name]; if (b) { b.getWorldScale(v); out.push(v.x.toFixed(4)); var p = b; while (p) { out.push(p.name + ":" + p.scale.x.toFixed(3)); p = p.parent; } } return out.join(" "); }, duel: function (terr) { startDuel(terr); return cfg.terrain; }, goldNear: function (who) { /* gold and gem tiles within 12 tiles of a fire: who 1 = player, 2 = rival */
     var f = who === 2 ? (K ? K[2].heart : rheart) : (K ? K[1].heart : heart); if (!f) return null; var g = 0, gm = 0, fx = f.tile % W, fy = (f.tile / W) | 0;
     for (var n = 0; n < N; n++) { var x = n % W, y = (n / W) | 0; if (Math.max(Math.abs(x - fx), Math.abs(y - fy)) > 12) continue; if (tiles[n] === T_GOLD) g++; else if (tiles[n] === T_GEM) gm++; }
     return { gold: g, gems: gm };

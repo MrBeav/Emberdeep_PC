@@ -78,6 +78,20 @@ class PCLitMaterial extends T.MeshStandardMaterial {
     }
   }
 }
+/* Bounced light: a map of the dungeon (one texel a tile, game.js bounceTick fills it) with the light that has spread from
+   fires, torches and lava over the open floor. Each lit surface reads it at its own place, a little way out along its
+   normal, so walls take the light of the floor in front of them. The uniforms clone to themselves, so all materials share them. */
+const bTex = new T.DataTexture(new Uint16Array(4), 1, 1, T.RGBAFormat, T.HalfFloatType), bK = new T.Vector3(1, 1, 0);
+bTex.minFilter = bTex.magFilter = T.LinearFilter; bTex.needsUpdate = true; bTex.clone = function () { return this; }; bK.clone = function () { return this; };
+THREE.BOUNCE = { tex: bTex, k: bK };
+["standard", "physical"].forEach((n) => { T.ShaderLib[n].uniforms.bounceMap = { value: bTex }; T.ShaderLib[n].uniforms.bounceK = { value: bK }; });
+T.ShaderChunk.lights_physical_pars_fragment = "uniform sampler2D bounceMap; uniform vec3 bounceK;\n" + T.ShaderChunk.lights_physical_pars_fragment;
+T.ShaderChunk.lights_fragment_maps = `#if defined( STANDARD ) && defined( RE_IndirectDiffuse )
+{ vec3 bP = ((vec4(geometryPosition, 1.0) - viewMatrix[3]) * viewMatrix).xyz, bN = normalize((vec4(geometryNormal, 0.0) * viewMatrix).xyz);
+  irradiance += texture2D(bounceMap, (bP.xz + bN.xz * 0.55) * bounceK.xy).rgb * bounceK.z * (1.0 - smoothstep(1.0, 1.5, bP.y)) * (0.8 - 0.2 * bN.y); }
+#endif
+` + T.ShaderChunk.lights_fragment_maps;
+
 THREE.MeshLambertMaterial = PCLitMaterial;
 THREE.MeshLambertMaterialOrig = T.MeshLambertMaterial;
 

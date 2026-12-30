@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
   await ev(() => { const r = __ed.rooms().find(r => r.name.indexOf('Library') >= 0); __ed.focus(r.x, r.z, 12); }); await p.mouse.move(800, 340); await wait(800); ok('pointing at the world fills the panel', !!(await p.$('#pcSum .ps-prev')));
   if (out) await p.screenshot({ path: out + '/hover.png' });
   await p.mouse.move(800, 100); for (let i = 0; i < 14; i++) await p.mouse.wheel(0, -100); await wait(1800); const c3 = await ev(() => __ed.camOf()); ok('zooming right in drops the view', c3.dist < 5 && c3.pitch < 0.56);
-  await p.keyboard.press('Escape'); await wait(200); await p.click('[data-act=options]'); await p.click('[data-act=controls]');
+  await p.keyboard.press('Escape'); await wait(200); await p.click('[data-act=options]'); await p.click('[data-act=optTab][data-arg=ctl]'); await wait(200); await p.click('[data-act=controls]');
   await p.click('[data-arg=dig]'); await p.keyboard.press('g'); ok('a key can be changed', (await p.textContent('[data-arg=dig]')) === 'G');
   await p.click('[data-arg=sell]'); await p.keyboard.press('g'); ok('a clash takes the key from the other', (await p.textContent('[data-arg=dig]')) === 'None' && (await txt('.kb-msg')).includes('Dig'));
   if (out) await p.screenshot({ path: out + '/keys.png' });

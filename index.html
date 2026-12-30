@@ -498,13 +498,15 @@ body.pc #infoCard { width: 100%; height: 100%; max-height: none; margin: 0; over
 #pcSum .ps-res .meter { height: 8px; }
 #pcSum .ps-tip { margin-top: auto; font-size: 11.5px; color: var(--muted); opacity: .85; }
 body.pc #dock { max-width: none; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; box-shadow: none;
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tools tabs" "tools strip" "tools hint"; column-gap: 12px; row-gap: 6px; }
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tabs" "strip" "hint"; row-gap: 6px; }
 body.pc #dock::before { display: none; }
 body.pc #dock .dock-head { display: contents; }
-body.pc #dock .tools { grid-area: tools; display: grid; grid-template-columns: repeat(2, 76px); grid-auto-rows: 1fr; gap: 6px; padding-right: 12px; border-right: 2px solid rgba(0, 0, 0, .45); box-shadow: 1px 0 0 rgba(255, 220, 170, .06); }
-body.pc #dock .tool { height: auto; flex-direction: column; gap: 5px; padding: 6px 4px; font-size: 13px; position: relative; }
-body.pc #dock .tool svg { width: 24px; height: 24px; }
-body.pc #dock .tool kbd { position: absolute; top: 4px; right: 4px; font-size: 9px; padding: 1px 3px; }
+/* Sell: a coin on the top left shoulder of the round map */
+body.pc #pcMap .tools { position: absolute; left: -9px; top: -9px; z-index: 2; display: block; }
+body.pc #pcMap .tool { width: 50px; height: 50px; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--rim); background: radial-gradient(circle at 38% 32%, #6a5a48, #2c231b 72%); color: #f3c65a; box-shadow: 0 0 0 2px #070505, var(--drop); position: relative; }
+body.pc #pcMap .tool:hover { color: #ffe09a; } body.pc #pcMap .tool[aria-pressed="true"] { background: var(--ember-hot); color: var(--ember-deep); box-shadow: 0 0 0 2px #070505, var(--ember-shine); }
+body.pc #pcMap .tool svg { width: 26px; height: 26px; } body.pc #pcMap .tool .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.pc #pcMap .tool kbd { position: absolute; right: -5px; bottom: -4px; font-size: 9px; padding: 1px 3px; }
 body.pc #dock .tabs { grid-area: tabs; flex-wrap: nowrap; }
 body.pc #dock .tab { height: 32px; font-size: 12.5px; }
 body.pc #dock .strip { grid-area: strip; order: 0; align-items: stretch; }
@@ -515,11 +517,35 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
 @media (max-width: 1399px) {
   #pcBar { grid-template-columns: 200px minmax(240px, 280px) minmax(0, 1fr) 56px; gap: 10px; }
   body.pc #minimap { width: 146px; height: 146px; margin-top: 12px; }
-  body.pc #dock .tools { grid-template-columns: repeat(2, 66px); }
   body.pc #dock .tab { padding: 0 9px; font-size: 11.5px; }
   body.pc #pcSpeed .rbtn { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } .meter i { transition: none; } }
+/* PC: interface size, gold over time, option tabs, benchmark, possession */
+#hud, #pcBar, #crList, #goldPanel, #pcTip, #tooltip, .overlay > .sheet { zoom: var(--ui, 1); }
+#pGold { cursor: pointer; pointer-events: auto; }
+#goldPanel { position: absolute; z-index: 3; left: 50%; top: 62px; margin-left: -300px; width: 600px; box-sizing: border-box; padding: 12px 18px 14px; border: 1px solid var(--rim); border-radius: 12px; background: var(--rivets), var(--slab); box-shadow: var(--drop); color: var(--fg); }
+#goldPanel[hidden] { display: none; }
+#goldPanel header { display: flex; align-items: center; gap: 14px; } #goldPanel h4 { margin: 0; flex: 1; font: 400 22px/1 var(--font-display); color: var(--ember); }
+#goldPanel .seg button { height: 30px; font-size: 13px; padding: 0 10px; } .gp-x { width: 30px; height: 30px; border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; } .gp-x:hover { color: var(--fg); }
+#goldPanel svg { display: block; width: 100%; margin: 8px 0 4px; } #goldPanel svg text { fill: #b8a894; font: 500 12px var(--font-ui); }
+.gp-g { stroke: rgba(255, 220, 180, .12); fill: none; } .gp-cap { stroke: #b8a894; stroke-dasharray: 5 5; fill: none; opacity: .7; } .gp-l { stroke: #f0b93a; stroke-width: 2.5; stroke-linejoin: round; fill: none; } .gp-a { fill: rgba(240, 185, 58, .14); } .gp-p { fill: #17110d; stroke: #f0b93a; stroke-width: 2; }
+.gp-n { display: flex; gap: 26px; font: 500 15px/1.3 var(--font-ui); color: var(--muted); } .gp-n b { color: var(--fg); font-size: 17px; margin-left: 4px; } #goldPanel p { margin: 6px 0 0; font: 500 14px/1.4 var(--font-ui); color: var(--muted); } #goldPanel p.warn { color: #ffb3a6; }
+.opt-tabs { display: flex; gap: 6px; margin: 6px 0 14px; } .opt-tabs button { flex: 1; height: 42px; border-radius: 8px; border: 1px solid var(--rim); background: var(--slab-dk); box-shadow: var(--carve); color: var(--muted); font: 600 16px/1 var(--font-ui); cursor: pointer; } .opt-tabs button[aria-selected="true"] { background: var(--ember-hot); color: var(--ember-deep); box-shadow: var(--ember-shine); }
+.bench-t { width: 100%; border-collapse: collapse; margin: 10px 0; font: 500 16px/1.3 var(--font-ui); } .bench-t th { text-align: left; color: var(--muted); font-weight: 600; font-size: 14px; } .bench-t th, .bench-t td { padding: 9px 12px; border-bottom: 1px solid var(--line); } .bench-t tr.on td { color: var(--ember); font-weight: 700; }
+#crosshair { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; z-index: 4; pointer-events: none; background: linear-gradient(#ffd9a8, #ffd9a8) 50% 0/2px 6px no-repeat, linear-gradient(#ffd9a8, #ffd9a8) 50% 100%/2px 6px no-repeat, linear-gradient(#ffd9a8, #ffd9a8) 0 50%/6px 2px no-repeat, linear-gradient(#ffd9a8, #ffd9a8) 100% 50%/6px 2px no-repeat; filter: drop-shadow(0 0 1px #000); opacity: .85; }
+#crosshair[hidden] { display: none; } body.possessing #pcBar { display: none; }
+/* PC: creatures in the hand, beside the pointer, and portraits */
+#heldFan { position: fixed; left: 0; top: 0; z-index: 8; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; width: 218px; pointer-events: none; }
+#heldFan[hidden] { display: none; }
+.hf { position: relative; width: 44px; height: 44px; border-radius: 10px; border: 2px solid #2a1a10; box-shadow: 0 3px 10px rgba(0, 0, 0, .65); overflow: hidden; background: #1a110c; }
+.hf.next { width: 60px; height: 60px; border-color: var(--ember); animation: hfpop .16s ease-out; }
+@keyframes hfpop { from { transform: scale(.6); } }
+.hf-face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 18px/1 var(--font-ui); color: #120a06; }
+.face { background-size: cover; background-position: center; background-blend-mode: normal; box-shadow: inset 0 0 0 100px rgba(18, 10, 6, 0); }
+.hf b { position: absolute; right: 2px; top: 1px; font: 700 12px/1.15 var(--font-ui); color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.hf i { position: absolute; left: 0; bottom: 0; height: 4px; background: #7ddc6a; }
+.cr-ico { display: block; width: 100%; height: 100%; border-radius: 50%; }
 /* PC: save slots */
 .slots .up { padding: 7px 10px; } .slots .up.empty { padding: 3px 10px; } .slots .up.empty b { color: var(--muted); font-weight: 600; } .slots .up b, .slots .up span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #slotName { height: 38px; width: 100%; box-sizing: border-box; padding: 0 11px; border-radius: 7px; border: 1px solid var(--rim); background: #0f0b09; color: var(--fg); font: 500 15px/1 var(--font-ui); }
@@ -527,7 +553,7 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
 #pcTip { position: fixed; z-index: 9; left: 0; top: 0; max-width: 300px; pointer-events: none; padding: 9px 12px; border-radius: 8px; background: #17110d; border: 1px solid var(--rim); box-shadow: 0 6px 18px rgba(0, 0, 0, .6); color: var(--fg); font: 500 14px/1.35 var(--font-ui); }
 #pcTip b { font-size: 15px; } #pcTip p { margin: 5px 0 0; } #pcTip .dim { color: var(--muted); } #pcTip .warn { color: #ffb3a6; } #pcTip kbd { margin-left: 4px; }
 #pcSum .ps-prev { overflow: hidden; } #pcSum .ps-prev .ic-head { margin-top: 0; }
-#crList { position: absolute; z-index: 3; left: 16px; bottom: calc(var(--pcH) + 14px); width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - var(--pcH) - 190px); display: flex; flex-direction: column; box-sizing: border-box; background: var(--rivets), var(--slab); border: 2px solid var(--rim); border-radius: 10px; box-shadow: var(--bevel), 0 8px 24px rgba(0, 0, 0, .6); color: var(--fg); font: 500 14px/1.25 var(--font-ui); }
+#crList { position: absolute; z-index: 3; left: 16px; bottom: calc(var(--pcH) + 14px); width: min(620px, calc(100vw / var(--ui, 1) - 32px)); max-height: calc(100vh / var(--ui, 1) - var(--pcH) - 190px); display: flex; flex-direction: column; box-sizing: border-box; background: var(--rivets), var(--slab); border: 2px solid var(--rim); border-radius: 10px; box-shadow: var(--bevel), 0 8px 24px rgba(0, 0, 0, .6); color: var(--fg); font: 500 14px/1.25 var(--font-ui); }
 #crList[hidden] { display: none; } body.cine #crList { display: none; }
 #crList header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 6px; } #crList h4 { margin: 0; font: 400 19px/1 var(--font-display); color: var(--ember); }
 #crListX { width: 30px; height: 30px; border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; } #crListX:hover { color: var(--fg); }
@@ -624,6 +650,8 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
   </div>
   <div id="pcBar" hidden aria-label="Command bar"><div id="pcMap"></div><div id="pcInfo"><div id="pcSum"></div></div><div id="pcDock"></div><div id="pcSpeed"></div></div>
   <section id="crList" hidden aria-label="Your creatures"><header><h4>Your creatures</h4><button type="button" id="crListX" aria-label="Close">&times;</button></header><div class="cl-wrap"><table><thead><tr id="crListHead"></tr></thead><tbody id="crListBody"></tbody></table></div><footer id="crListFoot"></footer></section>
+  <section id="goldPanel" hidden aria-label="Gold over time"></section>
+  <div id="crosshair" hidden aria-hidden="true"></div>
   <div id="pcTip" role="tooltip" hidden></div>
   <div id="joy" hidden><div id="joyKnob"></div></div>
   <button id="phAttack" hidden aria-label="Attack">Attack</button>

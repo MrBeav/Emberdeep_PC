@@ -47,11 +47,11 @@ From the main menu:
 You win a normal game by burning the hero's **Sun Altar** in their fortress (or by surviving the raids, if that's the victory you picked).
 
 ## Your dungeon
-- **Dig:** mark rock or gold with the Dig tool, and your Scuttlers dig it out. Gold seams give gold. **Gem seams** never run out.
+- **Dig:** point at rock or gold and the mouse becomes a pickaxe. Click or drag to mark it, and your Scuttlers dig it out. Gold seams give gold. **Gem seams** never run out.
 - **Claim:** Scuttlers turn dug floor next to your territory into ember floor. Claim the purple **portal** to open it; creatures arrive through it.
 - **Gold:** Scuttlers carry gold to your Treasury. Your fire stores 1,500 gold on its own, and each Treasury tile holds 400 more.
 - **Fortify:** Scuttlers reinforce the rock walls around your territory. Raiders can still break through, but it takes them about five times longer.
-- **The hand:** pick up creatures (up to 8 at once) and drop them anywhere on your floor. **Slap** a creature to make it work faster for a while, at the cost of a little health and happiness.
+- **The hand:** click creatures to pick them up (8 at most; they hang beside the mouse) and click or right-click your floor to drop them. **Right-click** a creature to slap it, which makes it work faster for a while, at the cost of a little health and happiness.
 - **Sell:** sell back room tiles, traps and doors for part of their cost.
 - **Fog of war:** rock and heroes you haven't seen stay hidden until your Scuttlers and creatures explore.
 - **Map:** every normal map is 72 x 72 tiles (the Showcase is 56 x 56), with a minimap in the corner. Tap it to jump there.
@@ -200,10 +200,13 @@ Volume, music and sound effects; creature models (New or Classic); hero models (
 ## Controls
 | Control | What it does |
 | --- | --- |
-| Left click, right click | Lift a creature or keep a hero's or room's details open; drop, slap or put a spell away |
+| Left click or drag | Dig rock and gold, or take a dig mark off |
+| Left click, right click | Lift a creature or keep a hero's or room's details open; drop, slap or put a tool or spell away |
 | WASD, arrows, right drag | Move the view |
 | Q, E, middle drag; wheel, Z, X | Rotate; zoom (right in, the view drops low) |
-| H, B, T, V | Hand, Slap, Dig, Sell |
+| V | Sell (also the coin beside the map) |
+| G | Gold over time (also a click on your gold) |
+| Possessing | Mouse to look, WASD to walk, click to strike, V for the view from behind, Escape to leave |
 | Tab, 1 to 9 | Switch tab, pick a card |
 | Shift+1 to 0, -, = | Pick a room |
 | Alt+1 to 7; Alt+8, 9, 0 | Pick a spell; pick a trap |
