@@ -507,10 +507,11 @@ function startDuel(terr) {
 var CINE = { t: 0, user: 0, cap: 0, tx: null, tz: null, pick: 0 };
 
 /* ---------- PC layout: the strategy-game command bar (see the CSS block "PC layout") ---------- */
-var PC = { on: false, homes: [], sumT: 0 }, pcMq = window.matchMedia ? window.matchMedia("(min-width: 1100px) and (min-height: 680px) and (hover: hover) and (pointer: fine)") : null;
+/* Emberdeep PC has only this layout (the phone and tablet layouts were removed in December 2026); only the AI duel turns it off. */
+var PC = { on: false, homes: [], sumT: 0 };
 function pcMove(el, to, before) { if (!el) return; var c = document.createComment("pc"); el.parentNode.insertBefore(c, el); PC.homes.push([el, c]); if (before) to.insertBefore(el, before); else to.appendChild(el); }
 function pcLayout() {
-  var want = !!(pcMq && pcMq.matches) && !document.body.classList.contains("cine");
+  var want = !document.body.classList.contains("cine");
   if (want === PC.on) return;
   PC.on = want; document.body.classList.toggle("pc", want); $("pcBar").hidden = !want;
   if (want) {
@@ -522,7 +523,6 @@ function pcLayout() {
     setDock(true); pcSum(true);
   } else {
     while (PC.homes.length) { var h = PC.homes.pop(); h[1].parentNode.insertBefore(h[0], h[1]); h[1].remove(); }
-    if (compactUI()) setDock(false);
   }
 }
 function pcSum(now) {
@@ -540,7 +540,6 @@ function pcSum(now) {
     '<div class="ps-tip">Hold left click on a creature, hero or room for its details here.</div>';
   var el = $("pcSum"); if (el.innerHTML !== h) el.innerHTML = h;
 }
-if (pcMq) { if (pcMq.addEventListener) pcMq.addEventListener("change", pcLayout); else if (pcMq.addListener) pcMq.addListener(pcLayout); }
 function setCine(on) { document.body.classList.toggle("cine", !!on); pcLayout(); if (on) { setDock(false); if (possessed) stopPossess(); } }
 function duelCaption(msg) { var el = $("cineCap"); if (!el) return; el.textContent = msg; el.classList.add("on"); CINE.cap = 6; }
 /* the director: every few seconds, unless the viewer moved the camera, cut to a fight, a War Horn, or one of the dungeons */
@@ -5714,9 +5713,7 @@ Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
     setTab(b.dataset.tab); setDock(true);
   });
 });
-/* The dock's cards fold away on small screens (phones), so the map stays visible. */
-var dockEl = $("dock"), dockOpen = true, compactMq = window.matchMedia ? window.matchMedia("(max-width: 900px), (max-height: 640px)") : null;
-function compactUI() { return !!(compactMq && compactMq.matches); }
+var dockEl = $("dock"), dockOpen = true;
 function setDock(open) {
   dockOpen = !!open; dockEl.classList.toggle("closed", !dockOpen);
   Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.setAttribute("aria-expanded", dockOpen && b.dataset.tab === tab ? "true" : "false"); });
@@ -5747,7 +5744,7 @@ function addCard(o) {
   b.className = "card";
   b.innerHTML = '<span class="card-ico">' + o.icon + '</span><span class="card-name"></span><span class="card-sub"></span><span class="card-meta"></span>' + (o.key ? "<kbd>" + o.key + "</kbd>" : "");
   o.el = b; o.nameEl = b.querySelector(".card-name"); o.subEl = b.querySelector(".card-sub"); o.metaEl = b.querySelector(".card-meta");
-  if (o.act) b.addEventListener("click", function () { snd("click"); o.act(); updateCards(); if (compactUI() && !b.classList.contains("locked")) setDock(false); });
+  if (o.act) b.addEventListener("click", function () { snd("click"); o.act(); updateCards(); });
   stripEl.appendChild(b); cards.push(o); o.update();
 }
 function setText(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
@@ -5985,7 +5982,7 @@ function updateHud() {
   else if (raidT > 5000) { raidLbl.textContent = "Raids"; raidTEl.textContent = "Later"; }
   else { raidLbl.textContent = "Raid in"; raidTEl.textContent = fmtTime(raidT); }
   pRaid.classList.toggle("alert", raiders > 0 || pending.length > 0 || raidT < 20);
-  var o = objective(); if (objEl.textContent !== o) { objEl.textContent = o; if (compactUI()) { setObjOpen(true); clearTimeout(objT); objT = setTimeout(function () { setObjOpen(false); }, 8000); } }
+  var o = objective(); if (objEl.textContent !== o) { objEl.textContent = o; }
 }
 /* The objective banner: one line on small screens, the whole text when tapped. A new objective opens it for a few seconds. */
 var objBox = $("objectiveBox"), objT = 0;
@@ -6174,8 +6171,6 @@ cv.addEventListener("pointerdown", function (ev) {
   try { cv.focus({ preventScroll: true }); } catch (e) {}
   var type = ev.pointerType === "mouse" ? "mouse" : "touch";
   if (type !== lastType) { lastType = type; updateHint(); }
-  if (dockOpen && compactUI()) setDock(false);
-  if (objBox.classList.contains("open") && compactUI()) setObjOpen(false);
   try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
   ptrs[ev.pointerId] = { x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY, moved: false, type: type, t0: performance.now() };
   var count = Object.keys(ptrs).length, lp = local(ev);
@@ -6603,8 +6598,6 @@ function openInfo(e, n) {
   INFO.e = e; INFO.n = e ? -1 : n; INFO.h = ""; if (INFO.follow && INFO.follow !== e) INFO.follow = null;
   if (navigator.vibrate) try { navigator.vibrate(12); } catch (x) {}
   snd("click");
-  if (dockOpen && compactUI()) setDock(false);
-  if (objBox.classList.contains("open") && compactUI()) setObjOpen(false);
   renderInfo(); infoEl.hidden = false;
 }
 function closeInfo() { infoEl.hidden = true; INFO.e = null; INFO.n = -1; INFO.follow = null; INFO.h = ""; }
@@ -8378,7 +8371,7 @@ function boot(data) {
   if (booted) return; booted = true;
   var resumed = !!(data && data.tiles && load(data));
   if (!resumed) toAttract();
-  setTab("rooms"); setDock(!compactUI()); updateHint();
+  setTab("rooms"); setDock(true); updateHint();
   resize(); applyOpts();
   loadModels();
   if (!resumed) showScreen("main");

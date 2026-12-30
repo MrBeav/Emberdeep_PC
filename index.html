@@ -298,7 +298,6 @@ button.choice:hover { border-color: var(--ember); box-shadow: inset 0 0 0 1px va
 .trail b { width: 14px; height: 1px; background: var(--line); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
 .tags span { border: 1px solid var(--line); border-radius: 14px; padding: 4px 10px; font: 600 13px/1 var(--font-ui); color: var(--gold); }
-@media (max-width: 520px) { .field { grid-template-columns: 1fr; gap: 6px; } .up { flex-wrap: wrap; } }
 #loading { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--ember); font: 700 40px/1.1 var(--font-display); text-align: center; padding: 24px; }
 #loading.err { font: 500 18px/1.4 var(--font-ui); color: var(--fg); }
 
@@ -429,16 +428,6 @@ button.choice:hover { border-color: var(--ember); box-shadow: var(--carve), inse
 .mm-fs { position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
 .fsbtn svg { width: 22px; height: 22px; } .rbtn[hidden] { display: none !important; }
 @media (min-aspect-ratio: 1/1) { #menuSheet.mainmenu { margin: 0 auto 0 4vw; } }
-@media (max-height: 520px) and (orientation: landscape) {
-  /* phone on its side: a slim column on the left, the dungeon on the right */
-  #menuOv.live { padding: 8px max(12px, env(safe-area-inset-left, 0px)); }
-  #menuSheet.mainmenu { max-width: 330px; margin: 0 auto 0 1vw; gap: 4px; justify-content: center; }
-  .mm-top { padding-top: 0; } .mm-top .menu-title { font-size: 38px; } .mm-top .menu-sub { display: none; }
-  .mm-panel { margin-top: 0; padding: 9px; } .mm-panel .menu-list { gap: 6px; }
-  .mm-panel .mbtn { min-height: 38px; font-size: 16px; padding: 5px 12px; } .mm-panel .mbtn small { font-size: 12px; }
-  #menuSheet .mm-grid { gap: 6px; margin-top: 6px; } #menuSheet .mtile { min-height: 43px; font-size: 12px; gap: 3px; padding: 3px 2px; } #menuSheet .mtile svg { width: 19px; height: 19px; }
-  .mm-panel .menu-foot { display: none; }
-}
 
 .mm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
 .mtile { min-height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; border-radius: 8px; border: 1px solid var(--rim); background: var(--slab-dk); box-shadow: var(--carve), 0 0 0 1px #070505; color: var(--fg); font: 600 14px/1.1 var(--font-ui); cursor: pointer; }
@@ -467,7 +456,6 @@ button.choice:hover { border-color: var(--ember); box-shadow: var(--carve), inse
 .trail i.done { color: #c79a6e; background: linear-gradient(180deg, #3a2a20, #1d1510); box-shadow: var(--bevel), 0 0 0 1px #6a4a32; }
 .trail i.now { color: #1a0f0a; transform: translateY(2px) scale(1.12); }
 .trail b { width: 10px; height: 4px; background: #070505; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
-@media (max-width: 520px) { .grp { padding: 10px 10px 0; } .grp .field { grid-template-columns: 1fr; gap: 6px; } .trail { flex-wrap: nowrap; } .trail i { width: 27px; height: 28px; font-size: 13px; } .trail b { width: 5px; } }
 
 /* PC layout (owner's reference: a strategy-game HUD). Only on wide screens with a mouse (pcMq), never in the AI duel.
    pcLayout() moves the real elements into #pcBar and back, so every handler keeps working. */
@@ -522,77 +510,6 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
   body.pc #dock .tools { grid-template-columns: repeat(2, 66px); }
   body.pc #dock .tab { padding: 0 9px; font-size: 11.5px; }
   body.pc #pcSpeed .rbtn { width: 44px; height: 44px; }
-}
-@media (hover: none) { kbd { display: none; } }
-@media (max-width: 640px) {
-  .pill { font-size: 14px; padding: 5px 8px; gap: 5px; }
-  #toasts { max-width: 100%; }
-  .toast { font-size: 14px; }
-  .meter { width: 48px; }
-  .lbl.opt { display: none; }
-  .res { max-width: 250px; }
-  #minimap { width: 108px; height: 108px; }
-  .rbtn { width: 40px; height: 40px; }
-  .tool .tl { display: none; }
-  .tool { padding: 0 10px; }
-  .tab { padding: 0 9px; font-size: 13px; }
-  .card { width: 104px; min-height: 80px; padding: 7px; }
-  .objective { font-size: 13px; }
-  .sheet { padding: 18px; }
-  .sheet h2 { font-size: 38px; }
-  #menuSheet.long > .sheet-actions:last-child { margin: 14px -18px -18px; padding-left: 18px; padding-right: 18px; }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  #minimap { width: 92px; height: 92px; }
-  .hint, .card-meta, .card kbd { display: none; }
-  .objective { max-width: 380px; }
-  .lbl.opt { display: none; }
-  .card { min-height: 0; padding: 6px 8px; width: 112px; }
-  .card-ico, .card-ico svg { width: 18px; height: 18px; }
-  .tool, .tab { height: 38px; }
-  #dock { padding: 6px; gap: 6px; max-width: 640px; }
-  .rbtn { width: 36px; height: 36px; }
-}
-/* Small screens: the objective is a one-line banner until tapped. */
-@media (max-width: 900px), (max-height: 640px) {
-  .objective:not(.open) { display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 10px; }
-  .objective:not(.open) .lbl { display: inline; margin: 0; flex: none; }
-  .objective:not(.open) #objective { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .objective:not(.open)::after { content: "\25BE"; color: var(--muted); flex: none; font-size: 12px; }
-}
-/* Phone, portrait: one resource bar across the top, the objective under it, and a bottom action bar of eight buttons. */
-@media (max-width: 640px) and (orientation: portrait) {
-  .top { grid-template-areas: "res res" "obj obj" "left right"; }
-  .top > .objective { justify-self: stretch; }
-  .res { max-width: none; flex-wrap: nowrap; gap: 0; background: var(--slab); border: 2px solid var(--rim); border-radius: 8px; overflow: hidden; box-shadow: var(--bevel), var(--drop); }
-  .res .pill { flex: 1 1 auto; justify-content: center; background: transparent; border: 0; border-radius: 0; padding: 7px 5px; min-width: 0; box-shadow: none; }
-  .res .pill + .pill { border-left: 1px solid rgba(0,0,0,.7); box-shadow: inset 1px 0 0 rgba(255,232,205,.07); }
-  .res .pill.alert { box-shadow: inset 0 -2px 0 var(--danger), inset 0 0 12px rgba(255,107,95,.3); }
-  .res .pill > i { display: none; }
-  .res .pill.full b { color: var(--gold); }
-  .res .meter { width: 36px; }
-  #raidLbl { font-size: 10px; letter-spacing: .05em; }
-  #dock { padding: 6px; gap: 6px; }
-  .dock-head { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
-  .tools, .tabs { display: contents; }
-  .tool, .tab { height: 52px; min-width: 0; padding: 0 2px; flex-direction: column; justify-content: center; gap: 4px; font: 600 11px/1 var(--font-ui); letter-spacing: 0; text-transform: none; }
-  .tool .tl { display: block; }
-  .tab svg { width: 19px; height: 19px; }
-  .tool svg { width: 19px; height: 19px; }
-  .tabs .tab:first-child { margin-left: 3px; }
-}
-/* Phone, landscape: the dock becomes a rail on the left (tools and tabs in two columns), and the cards open beside it. */
-@media (max-height: 520px) and (orientation: landscape) {
-  #dock { width: auto; flex-direction: row; align-items: flex-end; max-width: none; }
-  .dock-head { flex-wrap: nowrap; align-items: flex-start; gap: 4px; }
-  .tools, .tabs { flex-direction: column; flex-wrap: nowrap; }
-  .tool, .tab { height: 34px; }
-  .tool { width: 38px; min-width: 38px; padding: 0; }
-  .tool .tl { display: none; }
-  .tab { width: 104px; justify-content: flex-start; padding: 0 9px; font-size: 12px; }
-  #dock .strip { order: 1; display: grid; grid-template-columns: repeat(2, 112px); grid-auto-rows: min-content; align-content: start; max-height: 148px; overflow-x: hidden; overflow-y: auto; scroll-snap-type: y proximity; }
-  .strip[data-tab] .card.locked { width: 112px; }
-  #toasts { max-width: 380px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } .meter i { transition: none; } }
 /* PC: frame-rate meter (Options > Graphics > Frame rate) */
@@ -704,14 +621,11 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
           </dl>
         </section>
         <section>
-          <h3>Touch</h3>
+          <h3>Messages and map</h3>
           <dl class="keys">
-            <dt>Tap, drag</dt><dd>Use the selected tool</dd>
-            <dt>Hand tool</dt><dd>Tap a creature to lift it, tap your ember floor to drop it. Drag to move the view.</dd>
-            <dt>Two fingers</dt><dd>Move the view, pinch to zoom, twist to rotate</dd>
-            <dt>Press and hold</dt><dd>Details of a creature, hero or room (not while a dig, room or trap tool is chosen)</dd>
             <dt>Go</dt><dd>On a message or a log row: jump to where it happened</dd>
-            <dt>Minimap</dt><dd>Tap to jump there</dd>
+            <dt>Minimap</dt><dd>Click to jump there</dd>
+            <dt>Info panel</dt><dd>Shows the creature, hero or room you held left click on; otherwise a summary of your dungeon</dd>
           </dl>
         </section>
       </div>
