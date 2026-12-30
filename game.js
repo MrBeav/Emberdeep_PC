@@ -1086,11 +1086,27 @@ var LAVA_FS = "#include <common>\n#include <fog_pars_fragment>\nuniform float uT
   " float n = fbm(p * 1.2 + q * 1.8 + vec2(uT * 0.05, uT * 0.03)); float crust = smoothstep(0.36, 0.5, n); float hot = pow(1.0 - smoothstep(0.2, 0.42, n), 2.0);\n" +
   " float pulse = 0.85 + 0.15 * sin(uT * 1.7 + n * 12.0); vec3 col = mix(vec3(0.85, 0.17, 0.02), vec3(1.0, 0.62, 0.16), hot) * pulse;\n" +
   " col = mix(col, vec3(0.13, 0.04, 0.02) + vec3(0.28, 0.06, 0.0) * fbm(p * 4.0), crust * 0.92); gl_FragColor = vec4(col, 1.0);\n#include <fog_fragment>\n}";
-var WATER_FS = "#include <common>\n#include <fog_pars_fragment>\nuniform float uT; varying vec2 vW;\n" + NOISE_GLSL +
+/* PC: liquids glint. liqU holds the 8 point lights nearest the camera (pcLiqTick; the lava's own lights are left out),
+   shared by both materials; liqGlint adds each one's mirror highlight on the rippled surface. Water also marks its
+   pixels with alpha 0.5 in the scene target, which is how the reflection pass (WATER_SSR) finds them. */
+var LIQ_N = 8, liqU = { lP: { value: [] }, lC: { value: [] } };
+for (var lqi = 0; lqi < LIQ_N; lqi++) { liqU.lP.value.push(new THREE.Vector4(0, 1, 0, 1)); liqU.lC.value.push(new THREE.Vector3()); }
+/* the water's ripple: slope of a noise height field, also used by the reflection pass so both agree */
+var RIPPLE_GLSL = "vec3 ripple(vec2 w, float t, float amp){ vec2 p = w * 2.6 + vec2(t * 0.16, t * 0.11), q = w * 5.3 - vec2(t * 0.13, -t * 0.21); float e = 0.12;\n" +
+  " float h = vn(p) + 0.5 * vn(q); float hx = vn(p + vec2(e, 0.0)) + 0.5 * vn(q + vec2(e, 0.0)), hz = vn(p + vec2(0.0, e)) + 0.5 * vn(q + vec2(0.0, e));\n" +
+  " return normalize(vec3(-(hx - h) / e * amp, 1.0, -(hz - h) / e * amp)); }\n";
+var LIQ_GLINT = "uniform vec4 lP[" + LIQ_N + "]; uniform vec3 lC[" + LIQ_N + "];\n" +
+  "vec3 liqGlint(vec3 wp, vec3 n, float shine){ vec3 v = normalize(cameraPosition - wp), sum = vec3(0.0);\n" +
+  " for (int i = 0; i < " + LIQ_N + "; i++) { vec3 l = lP[i].xyz - wp; float d = length(l); l /= max(d, 1e-3); float at = clamp(1.0 - d / lP[i].w, 0.0, 1.0);\n" +
+  "  sum += lC[i] * at * at * pow(max(dot(n, normalize(l + v)), 0.0), shine); }\n return sum; }\n";
+var WATER_FS = "#include <common>\n#include <fog_pars_fragment>\nuniform float uT; varying vec2 vW;\n" + NOISE_GLSL + RIPPLE_GLSL + LIQ_GLINT +
   "void main(){ vec2 p = vW * 1.1; float a = fbm(p + vec2(uT * 0.06, uT * 0.04)); float b = fbm(p * 1.7 - vec2(uT * 0.05, -uT * 0.07) + a);\n" +
-  " float caust = pow(1.0 - abs(b * 2.0 - 1.0), 6.0); vec3 col = mix(vec3(0.05, 0.2, 0.28), vec3(0.12, 0.38, 0.48), a) + vec3(0.55, 0.8, 0.85) * caust * 0.35;\n" +
-  " col += pow(smoothstep(0.55, 0.95, b), 3.0) * 0.22; gl_FragColor = vec4(col, 1.0);\n#include <fog_fragment>\n}";
-function liqMat(fs) { return new THREE.ShaderMaterial({ uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { uT: fxU.uT }), vertexShader: LIQ_VS, fragmentShader: fs, fog: true }); }
+  " float caust = pow(1.0 - abs(b * 2.0 - 1.0), 6.0); vec3 col = mix(vec3(0.015, 0.075, 0.11), vec3(0.05, 0.2, 0.26), a) + vec3(0.4, 0.75, 0.8) * caust * 0.17;\n" +
+  " col += pow(smoothstep(0.55, 0.95, b), 3.0) * 0.12; vec3 wp = vec3(vW.x, -0.05, vW.y);\n" +
+  " col += min(liqGlint(wp, ripple(vW, uT, 0.16), 90.0) * 1.1, vec3(1.2)); gl_FragColor = vec4(col, 0.5);\n#include <fog_fragment>\n}";
+LAVA_FS = LAVA_FS.replace("void main(){", RIPPLE_GLSL + LIQ_GLINT + "void main(){").replace("gl_FragColor = vec4(col, 1.0);",
+  "col += min(liqGlint(vec3(vW.x, -0.02, vW.y), ripple(vW * 1.4, uT * 0.12, 0.22), 28.0) * crust * 0.4, vec3(0.6)); gl_FragColor = vec4(col, 1.0);"); /* cooled crust has a glassy sheen */
+function liqMat(fs) { return new THREE.ShaderMaterial({ uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { uT: fxU.uT }, liqU), vertexShader: LIQ_VS, fragmentShader: fs, fog: true }); }
 var lavaMat = liqMat(LAVA_FS), waterMat = liqMat(WATER_FS);
 var markMat = new THREE.MeshBasicMaterial({ map: hatchTex, transparent: true, depthWrite: false });
 var goldMat = new THREE.MeshLambertMaterial({ color: 0xf2b544, emissive: 0x5a3a00 });
@@ -5727,11 +5743,14 @@ function pickTile(sx, sy) {
   }
   return -1;
 }
-function clampCam() { cam.tx = clamp(cam.tx, 0, W); cam.tz = clamp(cam.tz, 0, H); cam.distT = clamp(cam.distT, 7, 40); cam.dist = clamp(cam.dist, 7, 40); }
+function clampCam() { cam.tx = clamp(cam.tx, 0, W); cam.tz = clamp(cam.tz, 0, H); cam.distT = clamp(cam.distT, CAM_MIN, 40); cam.dist = clamp(cam.dist, CAM_MIN, 40); }
+/* PC: the view drops from the usual strategy angle (0.92) to a low one (0.5) as you zoom in from 10 tiles to CAM_MIN */
+var CAM_MIN = 4.5;
+function camPitch() { var p = cam.pitchT || 0.92; if (possessed || opts.lowcam === false) return p; var k = clamp((10 - cam.dist) / (10 - CAM_MIN), 0, 1); return p + (Math.min(p, 0.5) - p) * k * k * (3 - 2 * k); }
 function updateCamera(dt) {
   var k = Math.min(1, dt * 9);
-  if (possessed) { var kf = Math.min(1, dt * 10); cam.tx += (possessed.x - cam.tx) * kf; cam.tz += (possessed.z - cam.tz) * kf; cam.distT = clamp(cam.distT, 3.5, 10); }
-  cam.pitch += ((cam.pitchT || 0.92) - cam.pitch) * Math.min(1, dt * 5);
+  if (possessed) { var kf = Math.min(1, dt * 10); cam.tx += (possessed.x - cam.tx) * kf; cam.tz += (possessed.z - cam.tz) * kf; cam.distT = clamp(cam.distT, 7, 10); }
+  cam.pitch += (camPitch() - cam.pitch) * Math.min(1, dt * 5);
   cam.yaw += (cam.yawT - cam.yaw) * k;
   cam.dist += (cam.distT - cam.dist) * k;
   clampCam(); camBasis();
@@ -6259,7 +6278,7 @@ function moveGesture() {
   if (Object.keys(ptrs).length < 2) return;
   var p = twoPts(), cx = (p[0][0] + p[1][0]) / 2, cy = (p[0][1] + p[1][1]) / 2;
   var d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1, ang = Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]);
-  cam.dist = cam.distT = clamp(cam.dist * gest.d / d, 7, 34); gest.d = d;
+  cam.dist = cam.distT = clamp(cam.dist * gest.d / d, CAM_MIN, 34); gest.d = d;
   var da = ang - gest.ang; da = Math.atan2(Math.sin(da), Math.cos(da));
   cam.yaw += da; cam.yawT = cam.yaw; gest.ang = ang;
   panTo(gest.g, [cx, cy]);
@@ -6325,7 +6344,7 @@ cv.addEventListener("pointerup", onUp);
 cv.addEventListener("pointercancel", onUp);
 cv.addEventListener("pointerleave", function (ev) { if (ev.pointerType === "mouse") hoverOn = false; });
 cv.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
-cv.addEventListener("wheel", function (ev) { ev.preventDefault(); if (cfg.duel) CINE.user = 10; cam.distT = clamp(cam.distT * (1 + Math.sign(ev.deltaY) * 0.12), 7, 34); }, { passive: false });
+cv.addEventListener("wheel", function (ev) { ev.preventDefault(); if (cfg.duel) CINE.user = 10; cam.distT = clamp(cam.distT * (1 + Math.sign(ev.deltaY) * 0.12), CAM_MIN, 34); }, { passive: false });
 
 var keys = {};
 function overlayOpen() { return (VW && VW.open) || !$("logOv").hidden || !$("help").hidden || !$("confirm").hidden || !$("end").hidden || !$("menuOv").hidden; }
@@ -6907,9 +6926,9 @@ function pcChunkSync() { CHUNKED.forEach(function (m) { if (CHUNK_ON) m.layers.d
    Presets: High, Ultra, Max (default) or Custom (any single setting changed).
    ========================================================= */
 var PC_PRESETS = {
-  high: { res: "1", aa: "msaa4", shadows: "sun", shadowRes: "2048", ao: "on", bloom: "soft", haze: "off", relief: "on", grade: "on" },
-  ultra: { res: "native", aa: "msaa4s", shadows: "fire", shadowRes: "4096", ao: "on", bloom: "soft", haze: "on", relief: "on", grade: "on" },
-  max: { res: "native", aa: "msaa8s", shadows: "torches", shadowRes: "4096", ao: "high", bloom: "strong", haze: "on", relief: "on", grade: "on" }
+  high: { res: "1", aa: "msaa4", shadows: "sun", shadowRes: "2048", ao: "on", bloom: "soft", haze: "off", relief: "on", grade: "on", water: "on", dof: "off" },
+  ultra: { res: "native", aa: "msaa4s", shadows: "fire", shadowRes: "4096", ao: "on", bloom: "soft", haze: "on", relief: "on", grade: "on", water: "on", dof: "on" },
+  max: { res: "native", aa: "msaa8s", shadows: "torches", shadowRes: "4096", ao: "high", bloom: "strong", haze: "on", relief: "on", grade: "on", water: "on", dof: "on" }
 };
 if (!opts.pcp || (opts.pcp !== "custom" && !PC_PRESETS[opts.pcp])) opts.pcp = "max";
 opts.pc = Object.assign({}, PC_PRESETS.max, opts.pcp === "custom" ? opts.pc || {} : PC_PRESETS[opts.pcp]);
@@ -7116,8 +7135,54 @@ function gtText() {
   var tot = 0, parts = GT.order.map(function (k) { var v = GT.ms[k] || 0; tot += v; return k + " " + v.toFixed(1); });
   return "\nGPU " + tot.toFixed(1) + " ms: " + parts.join(" · ");
 }
+/* ---- water reflections: for each water pixel (alpha 0.5 in the scene), march the mirrored view ray through the depth
+   buffer and mix in whatever the picture already shows there (walls, torches, bridges, creatures). It can only reflect what is on
+   screen; a ray that finds nothing keeps the water's own colour. Only on while water is near the view. ---- */
+var WATER_SSR = {
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, vp: { value: new THREE.Matrix4() }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, uT: { value: 0 } },
+  vertexShader: HAZE_MIX.vertexShader,
+  fragmentShader: "uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform mat4 vp; uniform mat4 projInv; uniform mat4 camWorld; uniform vec3 camPos; uniform float uT; varying vec2 vUv;\n" +
+    NOISE_GLSL + RIPPLE_GLSL + HAZE_RAY + "\nvoid main(){ vec4 c = texture2D(tDiffuse, vUv); float mask = smoothstep(0.95, 0.6, c.a) * step(0.25, c.a);\n" +
+    " if (mask > 0.0) { float L; vec3 rd = hzRay(vUv, texture2D(tDepth, vUv).x, L); vec3 wp = camPos + rd * L;\n" +
+    "  vec3 n = ripple(wp.xz, uT, 0.05), r = reflect(rd, n); r.y = max(r.y, 0.05); vec3 hit = vec3(0.0); float got = 0.0, st = 0.07, t = 0.05 + st * hsh(gl_FragCoord.xy), pt = 0.0;\n" +
+    "  for (int i = 0; i < 30; i++) { vec3 q = wp + r * t; vec4 s = vp * vec4(q, 1.0); if (s.w <= 0.0) break; vec2 u = s.xy / s.w * 0.5 + 0.5; if (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) break;\n" +
+    "   float Ls; hzRay(u, texture2D(tDepth, u).x, Ls); float dl = distance(q, camPos) - Ls;\n" +
+    "   if (dl > 0.0 && dl < 0.25 + (t - pt) * 2.0) { float a = pt, b = t; for (int j = 0; j < 4; j++) { float m = 0.5 * (a + b); vec4 sm = vp * vec4(wp + r * m, 1.0); vec2 um = sm.xy / sm.w * 0.5 + 0.5; float Lm; hzRay(um, texture2D(tDepth, um).x, Lm); if (distance(wp + r * m, camPos) > Lm) { b = m; u = um; } else a = m; }\n" +
+    "    vec4 hc = texture2D(tDiffuse, u); if (hc.a > 0.95 || hc.a < 0.25) { vec2 ed = smoothstep(vec2(0.0), vec2(0.08), u) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - u); hit = min(hc.rgb, vec3(1.6)); got = ed.x * ed.y * (1.0 - smoothstep(2.5, 5.0, t)); } break; }\n" +
+    "   pt = t; t += st; st *= 1.1; }\n" +
+    "  float F = 0.45 + 0.5 * pow(1.0 - max(dot(-rd, n), 0.0), 2.0); c.rgb = mix(c.rgb, c.rgb * 0.45 + hit * 1.15, F * got * mask); }\n" +
+    " c.a = 1.0; gl_FragColor = c; }"
+};
+/* ---- depth of field: when zoomed right in, things nearer or further than the point the camera looks at go softly out of focus ---- */
+var DOF_SHADER = {
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, near: { value: 0.3 }, far: { value: 200 }, focus: { value: 10 }, amt: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
+  vertexShader: HAZE_MIX.vertexShader,
+  fragmentShader: "uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform float near, far, focus, amt; uniform vec2 res; varying vec2 vUv;\n" +
+    "float vz(vec2 u){ return near * far / (far - texture2D(tDepth, u).x * (far - near)); }\n" +
+    "float coc(float z){ return smoothstep(0.14, 0.75, abs(z - focus) / min(z, focus)); }\n" +
+    "void main(){ float z = vz(vUv), c0 = coc(z), R = amt * res.y * 0.0085; vec3 sum = texture2D(tDiffuse, vUv).rgb; float ws = 1.0;\n" +
+    " for (int i = 1; i <= 28; i++) { float fi = float(i), a = fi * 2.39996, r = sqrt(fi / 28.0); vec2 u = vUv + vec2(cos(a), sin(a)) * r * R / res;\n" +
+    "  float zs = vz(u), cs = coc(zs); float w = zs < z - 0.05 ? cs : min(c0, max(cs, c0 * 0.6)); w = smoothstep(r - 0.12, r + 0.12, w); sum += min(texture2D(tDiffuse, u).rgb, vec3(6.0)) * w; ws += w; }\n" +
+    " gl_FragColor = vec4(sum / ws, 1.0); }"
+};
+/* the lights the liquids mirror, whether water is near enough to need its pass, and how strong the close-up blur is */
+var LIQ = { t: 0, near: false };
+function pcLiqTick(dt) {
+  var P = GFX.passes, L = GFX.lights.filter(function (l) { return l.visible && l.intensity > 0.02 && l.distance > 0 && lavaPool.indexOf(l) < 0; });
+  L.sort(function (a, b) { return (Math.pow(a.position.x - cam.tx, 2) + Math.pow(a.position.z - cam.tz, 2)) - (Math.pow(b.position.x - cam.tx, 2) + Math.pow(b.position.z - cam.tz, 2)); });
+  for (var i = 0; i < LIQ_N; i++) { var l = L[i], p = liqU.lP.value[i], c = liqU.lC.value[i]; if (!l) { c.set(0, 0, 0); continue; } l.getWorldPosition(hzV); p.set(hzV.x, hzV.y, hzV.z, l.distance * 1.3); c.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); }
+  LIQ.t -= dt; if (LIQ.t <= 0) { LIQ.t = 0.5; LIQ.near = false; var R = Math.ceil(cam.dist * 1.6 + 4), x0 = Math.max(0, Math.floor(cam.tx - R)), x1 = Math.min(W - 1, Math.floor(cam.tx + R)), y0 = Math.max(0, Math.floor(cam.tz - R)), y1 = Math.min(H - 1, Math.floor(cam.tz + R));
+    for (var y = y0; y <= y1 && !LIQ.near; y++) for (var x = x0; x <= x1; x++) { var n = y * W + x; if ((tiles[n] === T_WATER || under[n] === T_WATER) && seen(n)) { LIQ.near = true; break; } } }
+  camera.updateMatrixWorld();
+  if (P.water) { P.water.enabled = LIQ.near; var u = P.water.uniforms; u.vp.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.projInv.value.copy(camera.projectionMatrixInverse); u.camWorld.value.copy(camera.matrixWorld); u.camPos.value.setFromMatrixPosition(camera.matrixWorld); }
+  if (P.dof) {
+    var a = possessed || isPaintTool(tool) || mode === "none" ? 0 : clamp((9.5 - cam.dist) / 4.5, 0, 1), d = P.dof.uniforms;
+    d.amt.value += (a - d.amt.value) * Math.min(1, dt * 6); if (d.amt.value < 0.02 && a === 0) d.amt.value = 0;
+    P.dof.enabled = d.amt.value > 0; d.focus.value = cam.dist; d.near.value = camera.near; d.far.value = camera.far; d.res.value.set(GFX.sceneRT.width, GFX.sceneRT.height);
+  }
+}
 /* ---- composer ---- */
-function pcKey() { var c = opts.pc; return [c.aa, c.ao, c.bloom, c.haze, c.grade].join("|"); }
+function pcKey() { var c = opts.pc; return [c.aa, c.ao, c.bloom, c.haze, c.grade, c.water, c.dof].join("|"); }
 function buildComposer() {
   var c = opts.pc, key = pcKey();
   if (GFX.composer && GFX.key === key) return;
@@ -7137,6 +7202,7 @@ function buildComposer() {
      left a few NaN pixels in the scene, and bloom smeared them into big black boxes */
   P.scene.uniforms.tScene.value = rt.texture; /* ShaderPass clones its uniforms, so textures and the shared clock are linked after */
   comp.addPass(P.scene);
+  if (c.water === "on") { P.water = new THREE.ShaderPass(WATER_SSR); P.water.uniforms.tDepth.value = dt; P.water.uniforms.uT = fxU.uT; comp.addPass(P.water); }
   if (c.ao !== "off") {
     P.ao = new THREE.GTAOPass(scene, camera, w, h, { depthTexture: dt });
     P.ao.output = THREE.GTAOPass.OUTPUT.Default; P.ao.blendIntensity = c.ao === "high" ? 0.9 : 0.75;
@@ -7157,6 +7223,7 @@ function buildComposer() {
     P.hazeGen = gm;
     P.haze = new THREE.ShaderPass(HAZE_MIX); P.haze.uniforms.tDepth.value = dt; P.haze.uniforms.tHaze.value = hz.rt.texture; comp.addPass(P.haze);
   }
+  if (c.dof === "on") { P.dof = new THREE.ShaderPass(DOF_SHADER); P.dof.uniforms.tDepth.value = dt; comp.addPass(P.dof); }
   if (c.bloom !== "off") {
     P.bloom = c.bloom === "strong" ? new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.52, 0.55, 0.82) : new THREE.UnrealBloomPass(new THREE.Vector2(w, h), 0.4, 0.45, 0.86);
     comp.addPass(P.bloom);
@@ -7248,18 +7315,18 @@ function gfxRender(dt) {
   if (VW && VW.open) { vwTick(dt); renderer.render(VW.scene, VW.cam); return; }
   GFX.scanT -= dt; if (GFX.scanT <= 0) { GFX.scanT = 1; gfxScan(); }
   if (!GFX.composer) buildComposer();
-  pcChunkSync(); pcShadowTick(); pcHazeTick();
+  pcChunkSync(); pcShadowTick(); pcHazeTick(); pcLiqTick(dt);
   var P = GFX.passes;
   gtPoll();
-  renderer.setRenderTarget(GFX.sceneRT); gtWrap("scene+shadows", function () { renderer.render(scene, camera); });
-  if (P.haze) { renderer.setRenderTarget(GFX.hz.rt); gtWrap("haze (half)", function () { renderer.render(GFX.hz.scene, GFX.hz.cam); }); }
-  renderer.setRenderTarget(null);
-  if (P.grade) P.grade.uniforms.aspect.value = vw / vh;
   /* per-pixel light puts a light's full strength right under it, so the pale hero floors burned
      to white round the Sun Altar: draw those two lights a little weaker */
   PC_LIGHTS.forEach(function (q) { q[0].userData.i0 = q[0].intensity; q[0].intensity *= q[1]; });
-  GFX.composer.render(dt);
+  renderer.setRenderTarget(GFX.sceneRT); gtWrap("scene+shadows", function () { renderer.render(scene, camera); });
   PC_LIGHTS.forEach(function (q) { q[0].intensity = q[0].userData.i0; });
+  if (P.haze) { renderer.setRenderTarget(GFX.hz.rt); gtWrap("haze (half)", function () { renderer.render(GFX.hz.scene, GFX.hz.cam); }); }
+  renderer.setRenderTarget(null);
+  if (P.grade) P.grade.uniforms.aspect.value = vw / vh;
+  GFX.composer.render(dt);
   var F = GFX.fps; F.n++; F.t += dt; if (F.t >= 0.5) { F.v = F.n / F.t; F.n = 0; F.t = 0; if (opts.fps) { var ri = renderer.info.render; fpsEl.textContent = Math.round(F.v) + " fps · " + ri.calls + " draws · " + (ri.triangles / 1e6).toFixed(2) + "M tris" + gtText(); } }
 }
 var PC_LIGHTS = [[altarLight, 0.45], [gateLight, 0.75]];
@@ -7663,6 +7730,8 @@ var SCREENS = {
       field("Ambient occlusion", segHtml("pc_ao", opts.pc.ao, [["off", "Off"], ["on", "On"], ["high", "High"]], "opt")) +
       field("Bloom", segHtml("pc_bloom", opts.pc.bloom, [["off", "Off"], ["soft", "Soft"], ["strong", "Strong"]], "opt")) +
       field("Light haze", segHtml("pc_haze", opts.pc.haze, [["off", "Off"], ["on", "On"]], "opt")) +
+      field("Water reflections", segHtml("pc_water", opts.pc.water, [["off", "Off"], ["on", "On"]], "opt")) +
+      field("Close-up blur", segHtml("pc_dof", opts.pc.dof, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Surface relief", segHtml("pc_relief", opts.pc.relief, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Colour grade", segHtml("pc_grade", opts.pc.grade, [["off", "Off"], ["on", "On"]], "opt")) +
       field("Frame rate", segHtml("fps", opts.fps ? "on" : "off", [["off", "Hidden"], ["on", "Shown"]], "opt")) +
@@ -7670,6 +7739,7 @@ var SCREENS = {
       field("Hero models", segHtml("heroes", opts.heroes, [["sculpted", "New"], ["kaykit", "KayKit"]], "opt")) +
       field("Particles", segHtml("particles", opts.particles, [["full", "Full"], ["low", "Reduced"]], "opt")) +
       '</section><section class="grp"><h3>Game</h3>' +
+      field("Close-up camera", segHtml("lowcam", opts.lowcam === false ? "off" : "on", [["on", "Low angle"], ["off", "Fixed angle"]], "opt")) +
       field("Control hints", segHtml("hints", opts.hints ? "on" : "off", [["on", "Shown"], ["off", "Hidden"]], "opt")) +
       field("Starting speed", segHtml("speed", opts.speed, [[1, "&times;1"], [2, "&times;2"], [3, "&times;3"]], "opt")) +
       field("Campaign progress", '<div><button class="btn-sec danger" data-act="reset">' + (pendingReset ? "Press again to erase all embershards and upgrades" : "Reset embershards and upgrades") + "</button></div>") +
@@ -7821,7 +7891,7 @@ var ACTS = {
     var p = arg.split(":"), k = p[0], v = p[1];
     if (k === "pcp") { opts.pcp = v; if (PC_PRESETS[v]) opts.pc = Object.assign({}, PC_PRESETS[v]); }
     else if (k.indexOf("pc_") === 0) { opts.pc[k.slice(3)] = v; opts.pcp = "custom"; }
-    else opts[k] = (k === "hints" || k === "fps") ? v === "on" : (k === "speed" || /vol$|Vol$/.test(k)) ? +v : v;
+    else opts[k] = (k === "hints" || k === "fps" || k === "lowcam") ? v === "on" : (k === "speed" || /vol$|Vol$/.test(k)) ? +v : v;
     applyVolumes();
     saveOpts(); applyOpts(); showScreen("options");
     if (k === "creatures") { loadCreatureModels(); swapModels(); }
