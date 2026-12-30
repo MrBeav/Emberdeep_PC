@@ -12,7 +12,7 @@ arm = ao.data
 # ---- shrink the mesh (collapse keeps the skin weights)
 bpy.context.view_layer.objects.active = me; me.select_set(True)
 tris = sum(len(p.vertices) - 2 for p in me.data.polygons)
-dm = me.modifiers.new('dec', 'DECIMATE'); dm.ratio = min(1, 6000 / tris)
+dm = me.modifiers.new('dec', 'DECIMATE'); dm.ratio = min(1, int(__import__('os').environ.get('TRIS', 6000)) / tris)   # TRIS=20000 keeps all 10k (Emberdeep PC)
 while me.modifiers[0] != dm: bpy.ops.object.modifier_move_up(modifier='dec')
 bpy.ops.object.modifier_apply(modifier='dec')
 print('tris', tris, '->', sum(len(p.vertices) - 2 for p in me.data.polygons))
@@ -453,7 +453,7 @@ if KIND in HEROES:
     zs = [(me.matrix_world @ v.co).z for v in me.data.vertices]; print('HEIGHT', round(max(zs) - min(zs), 4), 'MINZ', round(min(zs), 4))
     bpy.context.scene.render.fps = 30
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animation_mode='NLA_TRACKS', export_force_sampling=True,
-        export_def_bones=True, export_skins=True, export_image_format='JPEG', export_jpeg_quality=85, export_apply=False)
+        export_def_bones=True, export_skins=True, export_image_format='JPEG', export_jpeg_quality=95, export_apply=False)
     print('exported', OUT); sys.exit(0)
 make('Idle', 72, idle)
 if keep:
@@ -483,5 +483,5 @@ else:
     make('Train', 48, train); make('Research', 72, research); make('Eat', 36, eat); make('Pray', 72, pray); make('Sleep', 90, sleep)
 bpy.context.scene.render.fps = 30
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animation_mode='NLA_TRACKS', export_force_sampling=True,
-    export_def_bones=True, export_skins=True, export_image_format='JPEG', export_jpeg_quality=85, export_apply=False)
+    export_def_bones=True, export_skins=True, export_image_format='JPEG', export_jpeg_quality=95, export_apply=False)
 print('exported', OUT)

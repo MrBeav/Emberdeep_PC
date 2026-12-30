@@ -16,7 +16,7 @@ These notes hand the project over from a long claude.ai chat, so a new session c
   - `texture.encoding` is mapped onto `colorSpace` (`THREE.LinearEncoding`/`sRGBEncoding` exist again), so the game's `.encoding = THREE.LinearEncoding` lines still work.
   - `lights_pars_begin` is patched: r128 point/spot falloff (`pow(1 - d / range, decay)`) and r128 light units (every light times PI).
   - `THREE.MeshLambertMaterial` is a `MeshStandardMaterial` subclass (`PCLitMaterial`, `isPCLit`, roughness 0.92, metalness 0), so every lit surface is physically based. The real Lambert is `THREE.MeshLambertMaterialOrig`.
-  - r128 API changes fixed in `game.js`: `boneTransform` is now `getVertexPosition` + `applyBoneTransform`; `WebGLMultisampleRenderTarget` is a `WebGLRenderTarget` with `samples`; no `skinning: true`.
+  - r128 API changes fixed in `game.js`: `boneTransform` is now `getVertexPosition` (it applies the bones itself); `WebGLMultisampleRenderTarget` is a `WebGLRenderTarget` with `samples`; no `skinning: true`.
 - Serve it over http (models can't load from `file://`): `python -m http.server` in the repo, then http://localhost:8000. Or GitHub Pages.
 
 ## Rules the owner has set
@@ -117,6 +117,11 @@ These notes hand the project over from a long claude.ai chat, so a new session c
 - Options > Creature models: New (the default) or Classic, which goes back to the `BUILD` models. `swapModels` switches both ways live, and `__ed.creatureModels("classic")` does the same from the console.
 - Textures must stay `LinearEncoding`, because the renderer outputs linear and sRGB textures come out near-black.
 - Backup of the game from before these models: branch `backup/pre-ai-creature-models-2026-12-16`.
+
+**Full-detail models (Emberdeep PC, December 2026, current).** All 8 creatures and 5 heroes load `<Name>_pc.glb`: the owner's Meshy originals at all 10k triangles (that is all Meshy's rigged files have) with 2K colour and normal maps and a 1K roughness/metal map, 2.7 to 3.9 MB each. Made with `TRIS=20000 python tools/rig/meshy_anim.py <kind> in.glb out.glb` and `node tools/rig/meshy_pack_pc.js in.glb out.glb`; the clips are the same as the phone version's. `old` in `CREATURE_FILES`/`HERO_FILES` names the phone version, used if the `_pc` file fails (`loadEither`). The originals (about 40 MB each) aren't in the repo; ask the owner for them.
+  - `detailMat` puts the maps on `sculptMat`'s material. Metal is held to `METAL` (0.55) with `pcEnv()` to mirror, because full metal reads as black here. Surface relief Off drops the normal maps (`DETAIL`). Two-sided like Meshy's files: one-sided, the shield and axe show holes.
+  - `props/hero_gear_pc.glb` holds the sword, staff and dagger at 6k triangles with 1K maps; `hero_gear.glb` fills in the other weapons (pick, axe, crossbow, shield, lantern), whose originals the owner hasn't sent.
+  - In r187 `SkinnedMesh.getVertexPosition` already applies the bones. `crHandMid` used to apply them again, so no held item showed in this version until 30 December 2026. `node tools/test/gear.js` checks that every item sits at a hand.
 
 **Heroes**
 - Heroes use rigged, animated models made from the owner's hero sheets: `assets/models/heroes/*.glb` (Lanternbearer, Sunblade, Fletcher, Chantress, DawnPaladin; 3.2k–5.2k triangles, 2 draw calls, one 1024 JPEG, about 650–820 KB each). They are wired in through `HERO_FILES`, `loadHeroModels`, `pickHeroModels` and the same `buildCreatureModel` as the creatures (`M.hero` is true).

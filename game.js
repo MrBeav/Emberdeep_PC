@@ -1399,26 +1399,26 @@ var CHAR_FILES = {
    s = the same metres-to-world scale the built-in BUILD model uses, sh = its shadow size.
    Clips: walk, attack, work (training), lie (sleep and knocked out: the end of Death), special (ABIL move).
    Options > Creature models > Classic switches back to the built-in BUILD models. */
-var CREATURE_FILES = { /* the owner's Meshy-rigged models (December 2026), animated by tools/rig/meshy_anim.py: about 6k triangles, one 1024 JPEG */
-  scuttler: { file: "Scuttler_v3", s: 0.396, sh: 0.5, walk: "Walk", special: null, dig: "Mine", claim: "Claim", fortify: "Fortify", carry: [0, 0.27, -0.12], lit: [1.3, 0x302820] },
-  gnarl: { file: "Gnarl_v3", s: 0.458, sh: 0.85, walk: "Walk", special: "GroundSlam", lit: [1.3, 0x302820] },
-  cinderwisp: { file: "Cinderwisp_v3", s: 0.433, sh: 0.45, walk: "Walk", special: "FireBurst", lit: [1.3, 0x302820] },
-  mothwitch: { file: "Mothwitch_v3", s: 0.466, sh: 0.55, walk: "Walk", special: "SleepDust", lit: [1.3, 0x302820] },
-  gravewight: { file: "Gravewight_v3", s: 0.494, sh: 0.55, walk: "Walk", special: "SoulDrain", lit: [1.3, 0x302820] },
-  cindermonk: { file: "Cindermonk_v3", s: 0.469, sh: 0.5, walk: "Walk", special: "Kindle", lit: [1.3, 0x302820] },
-  bonewarden: { file: "Bonewarden_v3", s: 0.467, sh: 0.6, walk: "Walk", special: "BoneGuard", lit: [1.3, 0x302820] },
-  ashdrake: { file: "Ashdrake_v3", s: 0.3, sh: 0.9, walk: "Walk", special: "FireBreath", lit: [1.3, 0x302820] }
+var CREATURE_FILES = { /* the owner's Meshy-rigged models (December 2026), animated by tools/rig/meshy_anim.py. _pc: all 10k triangles with 2K colour, normal and roughness/metal maps; old: the phone version (6k, one 1K map), used if that fails to load */
+  scuttler: { file: "Scuttler_pc", old: "Scuttler_v3", s: 0.396, sh: 0.5, walk: "Walk", special: null, dig: "Mine", claim: "Claim", fortify: "Fortify", carry: [0, 0.27, -0.12], lit: [1.2, 0x2a231c] },
+  gnarl: { file: "Gnarl_pc", old: "Gnarl_v3", s: 0.458, sh: 0.85, walk: "Walk", special: "GroundSlam", lit: [1.2, 0x2a231c] },
+  cinderwisp: { file: "Cinderwisp_pc", old: "Cinderwisp_v3", s: 0.433, sh: 0.45, walk: "Walk", special: "FireBurst", lit: [1.2, 0x2a231c] },
+  mothwitch: { file: "Mothwitch_pc", old: "Mothwitch_v3", s: 0.466, sh: 0.55, walk: "Walk", special: "SleepDust", lit: [1.2, 0x2a231c] },
+  gravewight: { file: "Gravewight_pc", old: "Gravewight_v3", s: 0.494, sh: 0.55, walk: "Walk", special: "SoulDrain", lit: [1.2, 0x2a231c] },
+  cindermonk: { file: "Cindermonk_pc", old: "Cindermonk_v3", s: 0.469, sh: 0.5, walk: "Walk", special: "Kindle", lit: [1.2, 0x2a231c] },
+  bonewarden: { file: "Bonewarden_pc", old: "Bonewarden_v3", s: 0.467, sh: 0.6, walk: "Walk", special: "BoneGuard", lit: [1.2, 0x2a231c] },
+  ashdrake: { file: "Ashdrake_pc", old: "Ashdrake_v3", s: 0.3, sh: 0.9, walk: "Walk", special: "FireBreath", lit: [1.2, 0x2a231c] }
 };
 /* Rigged and animated hero models (assets/models/heroes, 3.2k-5.2k triangles, one draw call, made from the owner's hero sheets).
    h = the model's height in metres (scaled to 0.9 like the KayKit heroes). special plays now and then in a fight and when
    dousing; heal plays when the Chantress heals; extra = more clips for the Creature viewer (loop: those that repeat).
    Options > Hero models > KayKit switches back to the KayKit characters in CHAR_FILES. */
 var HERO_FILES = {
-  lantern: { file: "Lanternbearer_v2", h: 1.7, lit: [1.3, 0x302820], sh: 0.6, walk: "Walk", special: "DouseLantern", extra: ["ThrowFlask", "Dodge"] },
-  sunblade: { file: "Sunblade_v2", h: 1.81, lit: [1.3, 0x302820], sh: 0.65, walk: "Walk", special: "SunStrike", extra: ["ShieldBash", "DefendStance", "Charge"], loop: ["Charge"] },
-  fletcher: { file: "Fletcher_v2", h: 1.75, lit: [1.3, 0x302820], sh: 0.6, walk: "Walk", special: "PiercingBolt", extra: ["Reload", "SkirmishRoll", "DrawKnife"] },
-  chantress: { file: "Chantress_v2", h: 1.68, lit: [1.3, 0x302820], sh: 0.6, walk: "Walk", special: "DawnChant", heal: "HealCast", extra: ["SunWard", "PraiseLight"] },
-  paladin: { file: "DawnPaladin_v2", h: 1.9, lit: [1.3, 0x302820], sh: 0.7, walk: "Walk", special: "DawnCleave", extra: ["AltarStance", "WarCry", "Whirlwind"], loop: ["Whirlwind"] }
+  lantern: { file: "Lanternbearer_pc", old: "Lanternbearer_v2", h: 1.7, lit: [1.2, 0x2a231c], sh: 0.6, walk: "Walk", special: "DouseLantern", extra: ["ThrowFlask", "Dodge"] },
+  sunblade: { file: "Sunblade_pc", old: "Sunblade_v2", h: 1.81, lit: [1.2, 0x2a231c], sh: 0.65, walk: "Walk", special: "SunStrike", extra: ["ShieldBash", "DefendStance", "Charge"], loop: ["Charge"] },
+  fletcher: { file: "Fletcher_pc", old: "Fletcher_v2", h: 1.75, lit: [1.2, 0x2a231c], sh: 0.6, walk: "Walk", special: "PiercingBolt", extra: ["Reload", "SkirmishRoll", "DrawKnife"] },
+  chantress: { file: "Chantress_pc", old: "Chantress_v2", h: 1.68, lit: [1.2, 0x2a231c], sh: 0.6, walk: "Walk", special: "DawnChant", heal: "HealCast", extra: ["SunWard", "PraiseLight"] },
+  paladin: { file: "DawnPaladin_pc", old: "DawnPaladin_v2", h: 1.9, lit: [1.2, 0x2a231c], sh: 0.7, walk: "Walk", special: "DawnCleave", extra: ["AltarStance", "WarCry", "Whirlwind"], loop: ["Whirlwind"] }
 };
 function creatureModelsOn() { return opts.creatures !== "classic"; }
 function heroModelsOn() { return opts.heroes !== "kaykit"; }
@@ -1428,18 +1428,32 @@ function pickHeroModels() {
   Object.keys(HERO_FILES).forEach(function (t) { var M = on ? MODELS.hn[t] || MODELS.kk[t] : MODELS.kk[t] || MODELS.hn[t]; if (M) MODELS.chars[t] = M; });
 }
 /* cheaper lit material for phones; r128 needs skinning: true on skinned materials */
+var DETAIL = []; /* the materials of the models that came with their own normal maps: Surface relief switches those off and on */
+function detailMat(m, old, metal) { /* carry over the photo-real maps of a _pc model */
+  m.side = old.side; /* Meshy's models are two-sided: one-sided, the thin parts of the shield, axe and cloaks show holes */
+  if (old.normalMap) { m.userData.realNormal = old.normalMap; m.normalScale.copy(old.normalScale); m.normalMap = opts.pc && opts.pc.relief === "off" ? null : old.normalMap; DETAIL.push(m); }
+  if (old.roughnessMap) {
+    m.roughnessMap = m.metalnessMap = old.roughnessMap; m.roughness = 1; m.metalness = metal;
+    m.envMap = pcEnv(); m.envMapIntensity = 0.9; /* full metal with nothing but a cave to mirror reads as black, so metal stays partial */
+  }
+  return m;
+}
 function sculptMat(scene, lit) { /* lit: [colour boost, emissive] for a model whose texture is already bright */
   scene.traverse(function (o) {
     if (!o.isMesh) return;
-    var old = o.material;
+    var old = o.material; if (lit && !old.normalMap) lit = [1.3, 0x302820]; /* the phone version, without relief, needs more light */
     /* the game renders with linear output and its colours are plain hex values, so read the texture the same
        way (no sRGB decode); otherwise these painted textures come out near-black under dungeon lighting */
     if (old.map) { old.map.encoding = THREE.LinearEncoding; old.map.needsUpdate = true; }
     o.material = new THREE.MeshLambertMaterial({ map: old.map || null, emissiveMap: old.map || null, emissive: lit ? lit[1] : 0x6a5e50 });
     o.material.color.setScalar(lit ? lit[0] : 1.8); /* a touch brighter, to sit with the flat-coloured units */
+    detailMat(o.material, old, METAL);
     if (old.dispose) old.dispose();
   });
 }
+var METAL = 0.55;
+/* load a model, or its older version if the first is missing */
+function loadEither(loader, dir, C, ok, fail) { loader.load(dir + C.file + ".glb", ok, undefined, function () { if (C.old) loader.load(dir + C.old + ".glb", ok, undefined, fail); else fail(); }); }
 var heroLoading = {};
 function loadHeroModels(loader) {
   var kk = !heroModelsOn(), key = kk ? "kk" : "hn";
@@ -1448,7 +1462,7 @@ function loadHeroModels(loader) {
   try { loader = loader || new THREE.GLTFLoader(); } catch (e) { return; }
   Object.keys(HERO_FILES).forEach(function (type) {
     var C = kk ? CHAR_FILES[type] : HERO_FILES[type]; MODELS.total++;
-    loader.load(MODEL_BASE + (kk ? "chars/" : "heroes/") + C.file + ".glb", function (g) {
+    loadEither(loader, MODEL_BASE + (kk ? "chars/" : "heroes/"), C, function (g) {
       try {
         if (kk) {
           var box = new THREE.Box3().setFromObject(g.scene), h = Math.max(0.5, box.max.y - Math.max(0, box.min.y));
@@ -1461,7 +1475,7 @@ function loadHeroModels(loader) {
         pickHeroModels(); swapModels();
       } catch (e) {}
       MODELS.loaded++;
-    }, undefined, function () { MODELS.loaded++; });
+    }, function () { MODELS.loaded++; });
   });
 }
 var MODEL_BASE = "assets/models/";
@@ -1717,14 +1731,14 @@ function loadCreatureModels(loader) {
   try { loader = loader || new THREE.GLTFLoader(); } catch (e) { return; }
   Object.keys(CREATURE_FILES).forEach(function (type) {
     var C = CREATURE_FILES[type]; MODELS.total++;
-    loader.load(MODEL_BASE + "creatures/" + C.file + ".glb", function (g) {
+    loadEither(loader, MODEL_BASE + "creatures/", C, function (g) {
       try {
         sculptMat(g.scene, C.lit);
         MODELS.chars[type] = { scene: g.scene, anims: g.animations, scale: C.s, hide: {}, cfg: C, cr: true, type: type };
         swapModels();
       } catch (e) {}
       MODELS.loaded++;
-    }, undefined, function () { MODELS.loaded++; });
+    }, function () { MODELS.loaded++; });
   });
 }
 function buildCreatureModel(M) {
@@ -1823,23 +1837,23 @@ function loadGear(loader) {
     sword: [[0, 0.62, 0], "z", [0, 1.5, 0]], dagger: [[0, 0.6, 0], "z", [0, 1.5, 0]], crossbow: [[0.45, -0.25, 0], "y", [1.4, 0.3, 0]],
     shield: [[0, 0, -0.1], 0, [0, 0, 0.25]], lantern: [[0, 0.9, 0], 0, [0, -0.9, 0]] };
   MODELS.total++;
-  loader.load(MODEL_BASE + "props/hero_gear.glb", function (g) {
-    try {
+  function takeGear(g) {
       g.scene.traverse(function (o) {
-        var H = o.isMesh && HG[o.name]; if (!H) return;
+        var H = o.isMesh && HG[o.name]; if (!H || GEAR["h" + o.name]) return;
         var m = o.material; if (m.map) { m.map.encoding = THREE.LinearEncoding; m.map.needsUpdate = true; }
-        var mat = new THREE.MeshLambertMaterial({ map: m.map || null, emissiveMap: m.map || null, emissive: o.name === "lantern" || o.name === "staff" ? 0x5a4a38 : 0x2a2420 });
+        var mat = new THREE.MeshLambertMaterial({ map: m.map || null, emissiveMap: m.map || null, emissive: o.name === "lantern" || o.name === "staff" ? 0x5a4a38 : 0x2a2420 }); detailMat(mat, m, 0.75);
         var geo = o.geometry.clone(); geo.translate(-H[0][0], -H[0][1], -H[0][2]);
         if (H[1] === "z") geo.rotateZ(Math.PI); else if (H[1] === "y") geo.rotateY(Math.PI);
         GEAR["h" + o.name] = { geo: geo, mat: mat, tip: H[2] };
         if (o.name === "lantern") { GEAR.hlantern.halo = halo; GEAR.hlantern.hs = 2.2; }
       });
-    } catch (e) {}
-    MODELS.loaded++;
-  }, undefined, function () { /* no file: fall back to the built-in pickaxe and lantern and the KayKit weapons */
+  }
+  /* the detailed sword, staff and dagger first (6k triangles, 1K maps); the older file fills in the rest */
+  function base() { loader.load(MODEL_BASE + "props/hero_gear.glb", function (g) { try { takeGear(g); } catch (e) {} MODELS.loaded++; }, undefined, function () { /* no file: fall back to the built-in pickaxe and lantern and the KayKit weapons */
     GEAR.hpick = GEAR.pick; GEAR.hlantern = GEAR.lantern; MODELS.loaded++;
     ["2H_Axe:haxe", "2H_Staff:hstaff", "1H_Sword:hsword", "Knife:hdagger", "1H_Crossbow:hcrossbow", "Round_Shield:hshield"].forEach(function (p) { var q = p.split(":"); var t = setInterval(function () { if (GEAR[q[0]]) { GEAR[q[1]] = GEAR[q[0]]; clearInterval(t); } }, 500); });
-  });
+  }); }
+  loader.load(MODEL_BASE + "props/hero_gear_pc.glb", function (g) { try { takeGear(g); } catch (e) {} base(); }, undefined, base);
   MODELS.total++;
   loader.load(MODEL_BASE + "props/creature_gear.glb", function (g) {
     try {
@@ -1881,7 +1895,7 @@ function crHandMid(inner, bone, out) {
     for (var i = 0; i < P.count; i++) {
       var w = (SI.getX(i) === bi ? SW.getX(i) : 0) + (SI.getY(i) === bi ? SW.getY(i) : 0) + (SI.getZ(i) === bi ? SW.getZ(i) : 0) + (SI.getW(i) === bi ? SW.getW(i) : 0);
       if (w < 0.5) continue;
-      o.getVertexPosition(i, v); o.applyBoneTransform(i, v); o.localToWorld(v); out.add(v); n++; /* skinned as the GPU does, in the current (rest) pose */
+      o.getVertexPosition(i, v); o.localToWorld(v); /* r187: a SkinnedMesh already applies its bones in getVertexPosition; applying them again threw every held item 40 tiles away */ out.add(v); n++; /* skinned as the GPU does in the current (rest) pose */
     }
   });
   return n > 8 ? out.multiplyScalar(1 / n) : null;
@@ -7213,6 +7227,7 @@ function pcApplySurfaces() {
     var want = on && m.map ? reliefOf(m.map, q[1]) : null;
     if (m.normalMap !== want) { m.normalMap = want; m.normalScale = new THREE.Vector2(1, 1); m.needsUpdate = true; }
   });
+  DETAIL.forEach(function (m) { var rn = on ? m.userData.realNormal : null; if (m.normalMap !== rn) { m.normalMap = rn; m.needsUpdate = true; } });
   pcMetal(goldMat, 0.32, 1, 1.4); pcMetal(gemMat, 0.12, 0.1, 1.6);
 }
 
