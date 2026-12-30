@@ -7191,6 +7191,22 @@ function pcHazeTick() {
 
 /* Materials only rebuild their shader when flagged, so flag each one once per mode change.
    This also runs every second, to catch meshes and materials created after the switch. */
+/* PC: shaders are compiled ahead of use. Three.js compiles a material's program the first time something drawn with it
+   comes into view, and on Direct3D 11 (ANGLE) that took whole seconds: the owner's RTX 4070 fell to 10 fps for a few
+   seconds whenever the camera reached a new room, the fire or lava. Once a second (from gfxScan) this counts the
+   materials in the scene; when new ones have appeared it asks compileAsync, which uses the driver's parallel compile,
+   to build every program in the background. */
+var WARM = { n: 0, busy: false };
+function pcWarm() {
+  if (!renderer.compileAsync || WARM.busy) return;
+  var seen = new Set(); scene.traverse(function (o) { var m = o.material; if (!m) return; if (Array.isArray(m)) m.forEach(function (x) { seen.add(x); }); else seen.add(m); });
+  if (seen.size === WARM.n) return;
+  WARM.n = seen.size; WARM.busy = true;
+  var c0 = camera.layers.mask; camera.layers.enableAll();
+  var p; try { p = renderer.compileAsync(scene, camera); } catch (e) { p = null; }
+  camera.layers.mask = c0;
+  if (p && p.then) p.then(function () { WARM.busy = false; }, function () { WARM.busy = false; }); else WARM.busy = false;
+}
 function gfxScan() {
   var sh = renderer.shadowMap.enabled, lights = [];
   /* the fire's light sits inside its own crystal and stand, and torch lights sit on their brackets:
@@ -7213,6 +7229,7 @@ function gfxScan() {
     if (m0.userData.warp && !o.customDepthMaterial) { o.customDepthMaterial = m0.userData.warp === 2 ? slabDepthMat : warpDepthMat; o.customDistanceMaterial = m0.userData.warp === 2 ? slabDistMat : warpDistMat; }
   });
   GFX.lights = lights;
+  pcWarm();
   /* the wall stone and prop textures load later: pick up their relief once they are in */
   if (opts.pc.relief === "on" && !fortMat.userData.realNormal && fortMat.map && fortMat.map.image && fortMat.normalMap !== reliefOf(fortMat.map, 2.6)) pcApplySurfaces();
 }
