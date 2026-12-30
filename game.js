@@ -1470,6 +1470,34 @@ function loadModels() {
 /* Sculta colours come out of the GLB as linear values; the game's colours are plain hex values, so turn them back into the
    authored ones. Emissive parts (flames, glows) become unlit like the built-in effects. Materials are shared by name. */
 var cpMats = {};
+/* PC prop detail: the flat-coloured props (Sculta and Blender models, centrepieces) get photo-scanned grain in the shader,
+   laid on from three directions in world space (no UVs needed). What a surface is comes from its own colour: warm browns
+   take wood grain, dark tones pitted iron, the rest stone. assets/textures/prop_detail.jpg holds the three grains
+   (red wood, green stone, blue iron; tools/textures/pack_detail.py). The colour itself is kept; only its brightness varies. */
+var PROP_DET = { tex: null, scale: 2.2, k: 1.0, mats: [] };
+(function () { try { new THREE.TextureLoader().load("assets/textures/prop_detail.jpg", function (t) {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; try { t.anisotropy = renderer.capabilities.getMaxAnisotropy(); } catch (e) {}
+  PROP_DET.tex = t; PROP_DET.mats.forEach(function (m) { m.needsUpdate = true; });
+}); } catch (e) {} })();
+function propDetail(mat) {
+  if (mat.userData.det) return mat; mat.userData.det = 1; PROP_DET.mats.push(mat);
+  var prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(mat) : "") + "|det" + (PROP_DET.tex ? 1 : 0) + PROP_DET.k; };
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(mat, sh, r);
+    if (!PROP_DET.tex) return;
+    sh.uniforms.uDet = { value: PROP_DET.tex };
+    sh.vertexShader = "varying vec3 vPW, vPN;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 pw = vec4(transformed, 1.0); vec3 pn = objectNormal;\n#ifdef USE_INSTANCING\npw = instanceMatrix * pw; pn = mat3(instanceMatrix) * pn;\n#endif\npw = modelMatrix * pw; vPW = pw.xyz; vPN = normalize(mat3(modelMatrix) * pn); }");
+    sh.fragmentShader = "uniform sampler2D uDet; varying vec3 vPW, vPN;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" +
+      "{ vec3 w = pow(abs(normalize(vPN)), vec3(4.0)); w /= (w.x + w.y + w.z); vec3 p = vPW * " + PROP_DET.scale.toFixed(2) + ";\n" +
+      "  vec3 d = texture2D(uDet, p.zy * vec2(1.0, 0.45)).rgb * w.x + texture2D(uDet, p.xz).rgb * w.y + texture2D(uDet, p.xy * vec2(1.0, 0.45)).rgb * w.z;\n" +
+      "  vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 1e-3), lum = dot(c, vec3(0.2126, 0.7152, 0.0722));\n" +
+      "  float wood = smoothstep(0.18, 0.38, sat) * step(c.b * 1.05, c.g) * step(c.g, c.r) * (1.0 - smoothstep(0.38, 0.55, lum));\n" +
+      "  float iron = (1.0 - wood) * (1.0 - smoothstep(0.05, 0.14, lum)), stone = max(0.0, 1.0 - wood - iron);\n" +
+      "  float g = d.r * wood + d.g * stone + d.b * iron; diffuseColor.rgb *= mix(1.0, g * 2.0, " + PROP_DET.k.toFixed(2) + "); }");
+  };
+  mat.needsUpdate = true; return mat;
+}
 /* PC: unlit glow parts (open books, crystals, sigils) are capped in brightness, keeping their hue, so near-white
    ones glow instead of burning to white under bloom (threshold 0.82). Saturated embers sit below the cap. */
 var GLOW_CAP = 0.62;
@@ -1483,7 +1511,7 @@ function glowCap(mat) {
 function cpMat(m) {
   if (cpMats[m.name]) return cpMats[m.name];
   var glow = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01, c = (glow ? m.emissive : m.color).clone().convertLinearToSRGB();
-  var out = glow ? glowCap(new THREE.MeshBasicMaterial({ color: c })) : new THREE.MeshLambertMaterial({ color: c });
+  var out = glow ? glowCap(new THREE.MeshBasicMaterial({ color: c })) : propDetail(new THREE.MeshLambertMaterial({ color: c }));
   if (m.dispose) m.dispose();
   return (cpMats[m.name] = out);
 }
@@ -1539,7 +1567,7 @@ var SC = {}, SC_FILES = ["nest_gnarl", "nest_cinderwisp", "nest_mothwitch", "nes
   "tool_rack", "parts_shelf", "lumber_pile", "workbench", "door_build", "grindstone", "gear_crate", "mine_casings", /* the Workshop's by tools/blender/workshop.py */
   "ossuary", "wall_tomb", "dead_tree", "headstone_round", "headstone_lean", "cross_stone", "tomb_slab", "grave_mound", "open_grave", "coffin", "soul_lantern", /* the Graveyard's by tools/blender/graveyard.py */
   "temple_banner", "shrine_niche", "candle_rack", "prayer_mat", "incense_burner", "offering_table", "temple_column", "gong"]; /* the Temple's by tools/blender/temple.py */
-var scLit = new THREE.MeshLambertMaterial({ vertexColors: true }), scGlow = glowCap(new THREE.MeshBasicMaterial({ vertexColors: true }));
+var scLit = propDetail(new THREE.MeshLambertMaterial({ vertexColors: true })), scGlow = glowCap(new THREE.MeshBasicMaterial({ vertexColors: true }));
 function scMerge(root) {
   var L = { lit: [], glow: [] }, out = {};
   root.updateMatrixWorld(true);
@@ -8534,6 +8562,7 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   giveGold: function (a) { return addGoldAny(a); },
   setRaid: function (t) { raidT = t; },
   ents: function () { return ents; },
+  propDetail: function (k, sc) { if (k != null) PROP_DET.k = k; if (sc != null) PROP_DET.scale = sc; PROP_DET.mats.forEach(function (m) { m.needsUpdate = true; }); return PROP_DET.mats.length; },
   cpFlames: function () { return CPF; },
   probe: function (px, py) { /* what is drawn at a screen pixel: object name, material type and colour */
     var rc = new THREE.Raycaster(), v = new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1); rc.setFromCamera(v, camera);
