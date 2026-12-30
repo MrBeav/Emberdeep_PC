@@ -79,11 +79,12 @@ The bonus means more gold per Treasury tile, faster sleep, eating, research, tra
 | **Workshop** | 100 | Lets you place traps and doors. Every tile supports 2 traps. | Research |
 | **Graveyard** | 90 | Heroes slain on your ember are buried here. Every 4 graves raises a Gravewight. | Research |
 | **Temple** | 110 | Unhappy creatures pray here and cheer up. | Research |
+| **Proving Pit** | 130 | Creatures of level 6 and up fight bouts here to reach level 10. The loser is knocked out for a while, never killed. Each bout costs 15 gold. Drop a prisoner in to fight: it dies if it loses, and joins you after three wins. | Research |
 | **Wooden Bridge** | 40 | Builds across water from your ember floor. Doesn't need 4 tiles. Won't take lava. | Free on maps with water |
 | **Stone Bridge** | 90 | Builds across water or lava. Doesn't need 4 tiles. | Research (maps with lava) |
 
 ## Creatures
-Creatures come through your portal when you have a room they want. They need a bed in your Den, food from your Feastery and their wages. They level up by training (up to level 6) and fighting (up to level 10), and get 12% stronger with each level. Each level takes more experience than the last: in a large Training Ground a creature reaches level 4 in about 4 to 5 minutes and level 6 in about 15.
+Creatures come through your portal when you have a room they want. They need a bed in your Den, food from your Feastery and their wages. They level up by training (up to level 6), then by fighting heroes or bouts in the Proving Pit (up to level 10), and get 12% stronger with each level. Each level takes more experience than the last: in a large Training Ground a creature reaches level 4 in about 4 to 5 minutes and level 6 in about 15.
 
 | Creature | Comes when you have | Likes | Can't stand | Works in | Special move | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -148,7 +149,7 @@ Place them from a **Workshop** (2 per Workshop tile, more for Great and Grand Wo
 | **Iron Door** | 100 | Your creatures walk through. Heroes have to batter it down. |
 
 ## Research
-Creatures in the Library earn research points and unlock things in this order: Ember Lash (120), Prison (170), Training Ground (200), Workshop (260), Mend (300), Rekindle (380), Temple (420), Ember Shrine (500), Graveyard (560), Quicken (650). On maps with lava, Stone Bridge (220) comes second. On maps with water, the Wooden Bridge is free.
+Creatures in the Library earn research points and unlock things in this order: Ember Lash (120), Prison (170), Training Ground (200), Workshop (260), Mend (300), Rekindle (380), Temple (420), Ember Shrine (500), Graveyard (560), Quicken (650), Proving Pit (720). On maps with lava, Stone Bridge (220) comes second. On maps with water, the Wooden Bridge is free.
 
 ## The rival keeper
 In Skirmish with **Rival keeper** or **Both** as opponents, and on some campaign depths, a computer keeper builds its own dungeon with a teal fire and its own creatures, and sends attacks at you. Put out its fire to win.

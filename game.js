@@ -38,7 +38,7 @@ function resizeTo(w, h, auto) {
 var W = MAPSZ[0], H = MAPSZ[1], N = W * H, DX = W - 40, DY = H - 40, AREA = (W * H) / 1600, WALL_H = 1.25, TAU = Math.PI * 2;
 var T_BED = 0, T_ROCK = 1, T_GOLD = 2, T_GEM = 3, T_HWALL = 4, T_LAVA = 5, T_FLOOR = 6, T_WATER = 7;
 function liquid(t) { return t === T_LAVA || t === T_WATER; }
-var R_TREAS = 1, R_LAIR = 2, R_HATCH = 3, R_LIB = 4, R_TRAIN = 5, R_SHRINE = 6, R_PRISON = 7, R_WORK = 8, R_BRIDGE = 9, R_SBRIDGE = 10, R_GRAVE = 11, R_TEMPLE = 12, rportalTile = -1;
+var R_TREAS = 1, R_LAIR = 2, R_HATCH = 3, R_LIB = 4, R_TRAIN = 5, R_SHRINE = 6, R_PRISON = 7, R_WORK = 8, R_BRIDGE = 9, R_SBRIDGE = 10, R_GRAVE = 11, R_TEMPLE = 12, R_PIT = 13, rportalTile = -1;
 function isBr(r) { return r === R_BRIDGE || r === R_SBRIDGE; }
 var S_HEART = 1, S_PORTAL = 2, S_GATE = 3, S_ALTAR = 4, S_RHEART = 5, S_RPORTAL = 6;
 var rheart = null, rv = null, occR = null, rmark = null, rres = null;
@@ -71,7 +71,7 @@ var ROOMS = [null,
   { id: 2, name: "Den", cost: 50, col: [0.56, 0.41, 0.46], text: "One bed per creature. Without beds, no creature will come.", icon: "lair" },
   { id: 3, name: "Feastery", cost: 60, col: [0.62, 0.55, 0.32], text: "Cave hens and piglets feed hungry creatures.", icon: "hatchery" },
   { id: 4, name: "Library", cost: 80, col: [0.42, 0.44, 0.66], text: "Creatures research new spells and rooms here.", icon: "library" },
-  { id: 5, name: "Training Ground", cost: 90, col: [0.66, 0.47, 0.31], text: "Creatures train up to level 6. Each trainee costs 1 gold every 3 seconds.", icon: "train", research: "train" },
+  { id: 5, name: "Training Ground", cost: 90, col: [0.66, 0.47, 0.31], text: "Creatures train up to level 6, and the Proving Pit takes them further. Each trainee costs 1 gold every 3 seconds.", icon: "train", research: "train" },
   { id: 6, name: "Ember Shrine", cost: 120, col: [0.78, 0.31, 0.22], text: "More ember income and storage. Lanterns can't douse ember within 3 tiles.", icon: "shrine", research: "shrine" },
   { id: 7, name: "Prison", cost: 70, col: [0.46, 0.48, 0.52], text: "Each tile holds one hero. Heroes beaten on your ember are knocked out, dragged here by Scuttlers and turn to your side.", icon: "prison", research: "prison" },
   { id: 8, name: "Workshop", cost: 100, col: [0.55, 0.52, 0.36], text: "Lets you place traps and doors. Every tile supports 2 traps.", icon: "workshop", research: "workshop" },
@@ -79,6 +79,7 @@ var ROOMS = [null,
   { id: 10, name: "Stone Bridge", cost: 90, col: [0.56, 0.54, 0.5], text: "Build across water or lava, starting from your ember floor. Doesn't need 4 tiles.", icon: "sbridge", research: "stonebridge", bridge: true, lava: true },
   { id: 11, name: "Graveyard", cost: 90, col: [0.36, 0.42, 0.36], text: "Heroes slain on your ember are buried here. Every 4 graves raises a Gravewight. A Graveyard of 6 also draws them through the portal.", icon: "grave", research: "grave" },
   { id: 12, name: "Temple", cost: 110, col: [0.78, 0.66, 0.42], text: "Unhappy creatures pray here and cheer up. A Temple of 6 draws Cindermonks.", icon: "temple", research: "temple" },
+  { id: 13, name: "Proving Pit", cost: 130, col: [0.62, 0.34, 0.26], text: "Creatures of level 6 and up fight bouts here to reach level 10. The loser is knocked out for a while. Each bout costs 15 gold.", icon: "pit", research: "pit" }
 ];
 var TRAPS = [null,
   { id: 1, name: "Flame Vent", cost: 80, icon: "vent", text: "Scorches heroes who step on it for 35. Recharges every 2.5 seconds. Only burns while its tile has ember." },
@@ -95,7 +96,8 @@ var RESEARCH_BASE = [
   { id: "temple", name: "Temple", pts: 420 },
   { id: "shrine", name: "Ember Shrine", pts: 500 },
   { id: "grave", name: "Graveyard", pts: 560 },
-  { id: "quicken", name: "Quicken", pts: 650 }
+  { id: "quicken", name: "Quicken", pts: 650 },
+  { id: "pit", name: "Proving Pit", pts: 720 }
 ];
 var RESEARCH = RESEARCH_BASE.slice();
 var mapWater = false, mapLava = false;
@@ -118,7 +120,7 @@ var SPELLS = {
 };
 var SPELL_ORDER = ["summon", "possess", "rally", "lash", "mend", "rekindle", "quicken"];
 
-var roomCount = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+var roomCount = ROOMS.map(function () { return 0; });
 var UT = {
   scuttler: { side: "imp", name: "Scuttler", hp: 40, dmg: 3, cd: 1.2, range: 0, speed: 3.3, col: "#c49ab8" },
   gnarl: { side: "cr", name: "Gnarl", hp: 110, dmg: 9, cd: 1.0, range: 0, speed: 2.5, wage: 40, research: 0.2, work: [R_TRAIN], weight: 5, col: "#9fb36f",
@@ -158,13 +160,13 @@ var reserved = new Int32Array(N), workRes = new Int32Array(N), bedOwner = new In
 var prevTier = new Uint8Array(N), tierInit = false, tut = null, looseGold = new Float32Array(N), POCKET = 220;
 var occP = new Uint8Array(N), occH = new Uint8Array(N); occR = new Uint8Array(N); rmark = new Uint8Array(N); rres = new Int32Array(N); var rfortA = new Uint8Array(N);
 var fort = new Uint8Array(N), trap = new Uint8Array(N), trapCd = new Float32Array(N), doorHp = new Float32Array(N), cellOwner = new Int32Array(N), occK = new Int32Array(N), trapTiles = [];
-var roomComp = new Int32Array(N), compSize = [], compTiles = [], roomTotal = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], MIN_ROOM = 4, under = new Uint8Array(N);
+var roomComp = new Int32Array(N), compSize = [], compTiles = [], roomTotal = ROOMS.map(function () { return 0; }), MIN_ROOM = 4, under = new Uint8Array(N);
 function live(n) { if (isBr(room[n])) return owner[n] === ME; return owner[n] === ME && room[n] > 0 && roomComp[n] >= 0 && compSize[roomComp[n]] >= MIN_ROOM; }
 function roomTier(n) { if (!room[n] || isBr(room[n]) || roomComp[n] < 0) return 0; var z = compSize[roomComp[n]]; return z >= 16 ? 3 : z >= 8 ? 2 : z >= MIN_ROOM ? 1 : 0; }
 function tierBonus(n) { var t = roomTier(n); return t === 3 ? 1.3 : t === 2 ? 1.15 : 1; }
 var TIER_NAMES = ["", "", "Great ", "Grand "];
 var TIER_PERKS = { 1: "Each tile holds more gold", 2: "Creatures sleep and heal faster", 3: "Creatures eat faster", 4: "Research is faster", 5: "Training is faster",
-  6: "More ember income and storage", 7: "Prisoners turn faster", 8: "Supports more traps" };
+  6: "More ember income and storage", 7: "Prisoners turn faster", 8: "Supports more traps", 13: "More XP from every bout" };
 function complete(n) { if (isBr(room[n])) return true; return room[n] > 0 && roomComp[n] >= 0 && compSize[roomComp[n]] >= MIN_ROOM; }
 function buildComps() {
   roomComp.fill(-1); compSize.length = 0; compTiles.length = 0;
@@ -300,7 +302,7 @@ function shrineProtected(n) {
 /* gold */
 function recount() {
   if (K && !recount.busy) { var k0 = KI; recount.busy = true; useK(1); recount(); useK(2); recount(); useK(k0); recount.busy = false; return; }
-  ownedCount = 0; for (var r = 0; r < 13; r++) roomCount[r] = 0; treasTiles.length = 0;
+  ownedCount = 0; for (var r = 0; r < ROOMS.length; r++) roomCount[r] = 0; treasTiles.length = 0;
   for (var n = 0; n < N; n++) {
     if (tiles[n] !== T_FLOOR || owner[n] !== ME) continue;
     ownedCount++;
@@ -313,7 +315,7 @@ function recount() {
   }
   prevTier.fill(0); for (ci = 0; ci < compTiles.length; ci++) { var l2 = compTiles[ci]; if (owner[l2[0]] !== ME) continue; var tr = roomTier(l2[0]); l2.forEach(function (t) { prevTier[t] = tr; }); }
   tierInit = true;
-  for (r = 0; r < 13; r++) roomTotal[r] = 0;
+  for (r = 0; r < ROOMS.length; r++) roomTotal[r] = 0;
   for (n = 0; n < N; n++) {
     if (!room[n] || owner[n] !== ME || tiles[n] !== T_FLOOR) continue;
     roomTotal[room[n]]++;
@@ -478,9 +480,18 @@ var SHOWCASE_MAP = [
   "..#55555#..#wwbww#..#llsll#..",
   "..##...##..###.###..###.###..",
   ".............................",
-  "............................."
+  ".............................",
+  "#########..##...##..#########",
+  "#########..#AAAAA#..#########",
+  "#########...AAAAA...#########",
+  "#########...AAAAA...#########",
+  "#########...AAAAA...#########",
+  "#########..#AAAAA#..#########",
+  "#########..##...##..#########",
+  "#########...........#########",
+  "#############################"
 ];
-var SHOW_ROOM = { "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, G: R_GRAVE, T: R_TEMPLE };
+var SHOW_ROOM = { "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, G: R_GRAVE, T: R_TEMPLE, A: R_PIT };
 /* three copies side by side, so there are 3 of every room; the fire and the portal are only in the middle one */
 /* copies of the dungeon side by side (3 gives a 90 x 56 map); the fire and portal stay in the middle copy */
 var SHOW_COPIES = 1, SHOW_PER = 2, SHOW_W = Math.max(56, SHOW_COPIES * 29 + 3), SHOW_H = 56; /* the Showcase keeps its own fixed size */
@@ -616,7 +627,7 @@ function startShowcase() {
     for (var y = 0; y < SHOWCASE_MAP.length; y++) for (var x = k * cw; x < (k + 1) * cw; x++) { var ch = showcaseChar(x, y); (cells[ch] = cells[ch] || []).push(idx(o[0] + x, o[1] + y)); }
     Object.keys(UT).filter(function (t) { return UT[t].side === "cr"; }).forEach(function (t, i) {
       var home = cells[SHOW_HOME[t] || "6"] || cells["6"], n = home[(i * 7 + k * 5 + j * 11) % home.length];
-      var e = spawnUnit(t, tcx(n) + (Math.random() - 0.5) * 0.3, tcz(n) + (Math.random() - 0.5) * 0.3, 1 + k + j);
+      var e = spawnUnit(t, tcx(n) + (Math.random() - 0.5) * 0.3, tcz(n) + (Math.random() - 0.5) * 0.3, j % 2 ? 7 : 1 + k); /* one of each is ready for the Proving Pit, so it has bouts to show */
       e.hunger = 0; e.tired = 0; e.happy = 1; e.claimNest = true; /* so each one builds its nest in the Den */
     });
   }
@@ -1072,13 +1083,14 @@ var PC_TEX = {
   rf_train: { mat: function () { return roomFloorMeshes[R_TRAIN].material; }, flat: 0.35 },
   rf_prison: { mat: function () { return roomFloorMeshes[R_PRISON].material; }, flat: 0.45 },
   rf_work: { mat: function () { return roomFloorMeshes[R_WORK].material; }, flat: 0.4 },
-  rf_grave: { mat: function () { return roomFloorMeshes[R_GRAVE].material; }, flat: 0.4 }
+  rf_grave: { mat: function () { return roomFloorMeshes[R_GRAVE].material; }, flat: 0.4 },
+  rf_pit: { mat: function () { return roomFloorMeshes[R_PIT].material; }, flat: 0.35, like: "rf_train", col: [0.56, 0.46, 0.39] } /* the Training Ground's sand, darkened */
 };
 var WALL_STONE = { url: "assets/textures/wall_stone.jpg", rep: 0.55 };
 function pcLoadTexSets() {
   var L = new THREE.TextureLoader();
   Object.keys(PC_TEX).forEach(function (k) {
-    var q = PC_TEX[k], got = {}, left = 3;
+    var q = PC_TEX[k], got = {}, left = 3; if (q.like) return; /* shares another set's textures */
     ["col", "nrm", "orm"].forEach(function (c) {
       L.load("assets/textures/" + k + "_" + c + ".jpg", function (t) {
         t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
@@ -1095,7 +1107,9 @@ function pcUseTexSet(k, t) {
   if (q.wuv) m.userData.wuv = q.wuv;
   if (q.flat && !m.userData.wuvFlat) { m.userData.wuvFlat = 1; addWorldUV(m, q.flat); }
   m.normalMap = opts.pc && opts.pc.relief === "off" ? null : t.nrm; m.normalScale = new THREE.Vector2(1, 1);
+  if (q.col) m.color.setRGB(q.col[0], q.col[1], q.col[2]);
   m.needsUpdate = true; q.done = true;
+  for (var o in PC_TEX) if (PC_TEX[o].like === k) pcUseTexSet(o, t);
 }
 function pcFortFallback() { /* the old single wall-stone texture, if the full set can't load */
   if (PC_TEX.fort.fell) return; PC_TEX.fort.fell = true;
@@ -1266,6 +1280,8 @@ function roomTexFor(r) {
       blot(c, S, R, 50, "rgba(255,240,200,.1)", "rgba(80,50,20,.12)", 0.02, 0.1); noise(6000, 0.1, 0.1, 2);
       for (i = 0; i < 8; i++) { x = R() * S; y = R() * S; var a2 = R() * 7; stroke("rgba(90,60,30,.25)", 3, [x, y, x + Math.cos(a2) * 40, y + Math.sin(a2) * 40]); }
       c.strokeStyle = "rgba(240,232,210,.45)"; c.lineWidth = 3; c.strokeRect(10, 10, S - 20, S - 20);
+    } else if (r === R_PIT) { /* until the photo set loads: dark, trampled red earth */
+      c.fillStyle = "#5e3a2c"; c.fillRect(0, 0, S, S); blot(c, S, R, 40, "rgba(190,120,80,.12)", "rgba(20,8,4,.2)", 0.03, 0.14); noise(5000, 0.14, 0.06, 2);
     } else if (r === R_SHRINE) {
       c.fillStyle = "#1c1416"; c.fillRect(0, 0, S, S);
       blot(c, S, R, 20, "rgba(120,60,40,.12)", "rgba(0,0,0,.2)", 0.05, 0.15); noise(2000, 0.2, 0.05, 2);
@@ -1328,7 +1344,7 @@ function roomTexFor(r) {
   });
 }
 var roomFloorMeshes = {};
-[1, 2, 3, 4, 5, 6, 7, 8, 11, 12].forEach(function (r) { roomFloorMeshes[r] = inst(gPlane, new THREE.MeshLambertMaterial({ map: roomTexFor(r) }), N, true); });
+[1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13].forEach(function (r) { roomFloorMeshes[r] = inst(gPlane, new THREE.MeshLambertMaterial({ map: roomTexFor(r) }), N, true); });
 
 var imTrim = inst(gBox, lam(0xffffff), N * 4, true);
 var imCenter = inst(gCylB, lam(0x2a2220), 64, false), imEmblem = inst(gOct, lam(0xffffff, 0x222222), 64, true);
@@ -1395,9 +1411,9 @@ var EMBER_LIT = 1.2; /* colour boost so the realistic textures hold up under the
    loads (or if it fails), buildCenterpiece draws the built-in shapes. */
 var CP_FILES = {}, CP_LIGHT = {};
 CP_FILES[R_LIB] = "library"; CP_FILES[R_TREAS] = "treasury"; CP_FILES[R_LAIR] = "den"; CP_FILES[R_HATCH] = "feastery";
-CP_FILES[R_TRAIN] = "training"; CP_FILES[R_WORK] = "workshop"; CP_FILES[R_PRISON] = "prison"; CP_FILES[R_SHRINE] = "shrine"; CP_FILES[R_GRAVE] = "graveyard"; CP_FILES[R_TEMPLE] = "temple";
+CP_FILES[R_TRAIN] = "training"; CP_FILES[R_WORK] = "workshop"; CP_FILES[R_PRISON] = "prison"; CP_FILES[R_SHRINE] = "shrine"; CP_FILES[R_GRAVE] = "graveyard"; CP_FILES[R_TEMPLE] = "temple"; CP_FILES[R_PIT] = "pit";
 CP_LIGHT[R_LIB] = [0xb98cff, 1.1, 1.8, 1.4]; CP_LIGHT[R_TREAS] = [0xffc14a, 0, 1.4, 1.6]; CP_LIGHT[R_LAIR] = [0xff8a2a, 1.1, 1.6, 0.8];
-CP_LIGHT[R_WORK] = [0xff7a2f, 1.0, 1.5, 0.6]; CP_LIGHT[R_PRISON] = [0xff5a2a, 0.7, 1.3, 0.35]; CP_LIGHT[R_SHRINE] = [0xff6a1a, 1.3, 2.0, 1.2]; CP_LIGHT[R_GRAVE] = [0x7fffa0, 0.8, 1.3, 0.7]; CP_LIGHT[R_TEMPLE] = [0xffb060, 0.55, 0.85, 1.4]; /* pale sandstone washes out under a close light */
+CP_LIGHT[R_WORK] = [0xff7a2f, 1.0, 1.5, 0.6]; CP_LIGHT[R_PRISON] = [0xff5a2a, 0.7, 1.3, 0.35]; CP_LIGHT[R_SHRINE] = [0xff6a1a, 1.3, 2.0, 1.2]; CP_LIGHT[R_GRAVE] = [0x7fffa0, 0.8, 1.3, 0.7]; CP_LIGHT[R_PIT] = [0xff7a2f, 0.6, 0.85, 1.2]; CP_LIGHT[R_TEMPLE] = [0xffb060, 0.55, 0.85, 1.4]; /* pale sandstone washes out under a close light */
 var cpComp = null, cpTiles = {}, cpNear = {}; /* cpNear: also the tiles round a Grand centerpiece, which spills onto them */ /* the tiles of the room whose centerpiece is being built */
 var CP_ANIM = { sway: ["sway"], hoard: ["hoard"], spin: ["spiny", 0.8], spinr: ["spiny", -0.5], spinz: ["spinz", 1], bob: ["bob"], flick: ["flick", 0], flick2: ["flick", 1] };
 var WEAPON_PARTS = ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword", "2H_Sword", "Spellbook", "Spellbook_open", "1H_Wand", "2H_Staff",
@@ -1634,7 +1650,8 @@ var SC = {}, SC_FILES = ["nest_gnarl", "nest_cinderwisp", "nest_mothwitch", "nes
   "wall_chains", "straw_pallet", "bucket", "chain_post", "stocks", /* the Prison's are made by tools/blender/prison.py */
   "tool_rack", "parts_shelf", "lumber_pile", "workbench", "door_build", "grindstone", "gear_crate", "mine_casings", /* the Workshop's by tools/blender/workshop.py */
   "ossuary", "wall_tomb", "dead_tree", "headstone_round", "headstone_lean", "cross_stone", "tomb_slab", "grave_mound", "open_grave", "coffin", "soul_lantern", /* the Graveyard's by tools/blender/graveyard.py */
-  "temple_banner", "shrine_niche", "candle_rack", "prayer_mat", "incense_burner", "offering_table", "temple_column", "gong"]; /* the Temple's by tools/blender/temple.py */
+  "temple_banner", "shrine_niche", "candle_rack", "prayer_mat", "incense_burner", "offering_table", "temple_column", "gong", /* the Temple's by tools/blender/temple.py */
+  "pit_bench", "pit_banner", "pit_trophies", "pit_brazier", "pit_drum"]; /* the Proving Pit's by tools/blender/pit.py */
 var scLit = propDetail(new THREE.MeshLambertMaterial({ vertexColors: true })), scGlow = glowCap(new THREE.MeshBasicMaterial({ vertexColors: true }));
 function scMerge(root) {
   var L = { lit: [], glow: [] }, out = {};
@@ -2734,6 +2751,25 @@ function rebuildDecor() {
         if (te.length && (x + y) % 2 === 0) { var td = te[0]; pp("rack", cx + DIRS[td][0] * 0.3, 0, cz + DIRS[td][1] * 0.3, 0.3, faceIn(td)); break; }
         if (te.length >= 2) { pp("barrelL", cx + DIRS[te[0]][0] * 0.2, 0, cz + DIRS[te[0]][1] * 0.2, 0.2, rot); break; }
         if (!te.length && (x + y) % 2 === 0) dummies.push([cx, cz, rot]);
+        break;
+      case R_PIT:
+        if (!SC.pit_bench || cpNear[n]) break;
+        var pte = edgeDirs(n), ptb = libRoom(n), ptc = pitSpot(n), ptsol = pte.filter(function (d) { var ex = x + DIRS[d][0], ey = y + DIRS[d][1]; return !inb(ex, ey) || tiles[ey * W + ex] <= T_HWALL; });
+        if (ptsol.length < pte.length && ptb.walled) break; /* keep a walled room's ways in clear */
+        var pth = hash(x, y, 43), ptj = (hash(x, y, 44) - 0.5) * 0.24, ptf = Math.atan2(tcx(ptc) - cx, tcz(ptc) - cz); /* faces the ring */
+        if (ptsol.length) { /* against the rock: banners, trophies and a war drum */
+          var ptw = DIRS[ptsol[0]], ptk = pth < 0.3 ? "pit_banner" : pth < 0.52 ? "pit_trophies" : pth < 0.62 ? "pit_drum" : pth < 0.8 ? "weapon_rack" : "";
+          if (ptsol.length >= 2) ptk = "pit_brazier";
+          if (!ptk) break;
+          var pto = ptk === "pit_banner" ? 0.44 : ptsol.length >= 2 ? 0.26 : 0.33;
+          var ptx = cx + ptw[0] * pto - (ptsol.length >= 2 ? 0 : ptw[1] * ptj), ptz = cz + ptw[1] * pto + (ptsol.length >= 2 ? 0 : ptw[0] * ptj);
+          if (ptsol.length >= 2) { ptx += DIRS[ptsol[1]][0] * 0.26; ptz += DIRS[ptsol[1]][1] * 0.26; }
+          treasBits.push([ptx, ptz, ptk, faceIn(ptsol[0])]); if (ptk === "pit_brazier") flameList.push([ptx, 0.46, ptz, 0.13]);
+          break;
+        }
+        if (n === ptc) break;
+        if (pth < 0.5) treasBits.push([cx - Math.sin(ptf) * 0.3, cz - Math.cos(ptf) * 0.3, "pit_bench", ptf]); /* benches behind the seats */
+        else if (pth < 0.6 && !ptb.walled) treasBits.push([cx + ptj, cz + ptj, "pit_brazier", rot]), flameList.push([cx + ptj, 0.46, cz + ptj, 0.13]);
         break;
       case R_SHRINE:
         var se = edgeDirs(n);
@@ -3910,7 +3946,7 @@ function spawnUnit(type, x, z, level, guard) {
     slapT: 0, hasteT: 0, stunT: 0, held: false, hunger: Math.random() * 0.3, tired: Math.random() * 0.3, happy: 0.8, bed: -1, work: -1,
     guard: guard === undefined ? -1 : guard, leaving: false, lastHit: -99, ox: (Math.random() - 0.5) * 0.34, oz: (Math.random() - 0.5) * 0.34,
     healCd: 2, goal: null, pathT: 0, dead: false, mesh: null, bar: null,
-    k: KI, ko: false, prison: -1, cell: -1, carriedBy: 0, claimBy: 0, carryHero: 0, grab: 0, koT: 0, convert: 0, noCapture: false, converted: false
+    k: KI, ko: false, prison: -1, cell: -1, carriedBy: 0, claimBy: 0, carryHero: 0, grab: 0, koT: 0, convert: 0, noCapture: false, converted: false, glad: -1
   };
   e.maxhp = Math.round(u.hp * lvlMul(e.level) * (u.side === "cr" ? cfg.crHpMul : 1)); e.hp = e.maxhp;
   e.mesh = buildFromModel(type) || makeUnit(type); e.mesh.scale.setScalar(u.scale || 1); e.mesh.position.set(x, 0, z); scene.add(e.mesh);
@@ -4014,7 +4050,7 @@ function buildOcc() {
     var n = ti(e);
     if (e.ko) {
       var cl = e.claimBy && entById[e.claimBy];
-      if (e.prison < 0 && !e.carriedBy && !(cl && cl.grab === e.id)) occK[n] = e.id;
+      if (e.prison < 0 && !e.carriedBy && !(e.glad >= 0) && !(cl && cl.grab === e.id)) occK[n] = e.id;
     } else if (e.side === "hero") occH[n] = 1; else if (e.side === OIMP || e.side === OCR) occR[n] = 1; else if (!e.leaving) occP[n] = 1;
   }
 }
@@ -4066,7 +4102,7 @@ function wanderOwned(e) {
 }
 /* XP to go from level L to L+1. It grows faster than the level (it used to be 60 x L, and creatures reached level 4 within
    about a minute of training): 80, 260, 518, 847, 1244, 1683, 2186, 2742, 3350. Training stops at TRAIN_CAP; above that only
-   fighting levels a creature, until a room for the top levels is added. */
+   fighting levels a creature: raids, or bouts in the Proving Pit. */
 var TRAIN_CAP = 6, TRAIN_XP = 2.5;
 function xpNeed(L) { return Math.round(80 * Math.pow(L, 1.7)); }
 function gainXp(e, amt) {
@@ -4127,7 +4163,7 @@ function heroFight(e, f, d, u) {
 }
 function startFight(e, f) {
   releaseWork(e); if (e.side === IMP) releaseJob(e);
-  e.st = "fight"; e.target = f; e.path = []; e.pathT = 0; e.goal = null; e.think = 1;
+  e.dazeT = 0; e.st = "fight"; e.target = f; e.path = []; e.pathT = 0; e.goal = null; e.think = 1;
 }
 function doAttack(e, f) {
   var u = UT[e.type], dmg = u.dmg * lvlMul(e.level);
@@ -4310,7 +4346,7 @@ function impFlee(e) {
 function freeCells() {
   var c = 0, n, i;
   for (n = 0; n < N; n++) if (room[n] === R_PRISON && live(n) && tiles[n] === T_FLOOR && !cellOwner[n]) c++;
-  for (i = 0; i < ents.length; i++) { var e = ents[i]; if (e.ko && !e.dead && e.prison < 0 && e.cell < 0) c--; }
+  for (i = 0; i < ents.length; i++) { var e = ents[i]; if (e.ko && !e.dead && e.prison < 0 && e.cell < 0 && !e.held && !(e.glad >= 0)) c--; }
   return c;
 }
 function findCaptive(e) {
@@ -4457,7 +4493,7 @@ function updateImp(e, dt) {
 /* ---------- Creatures ---------- */
 function workValid(e) {
   return e.work >= 0 && workRes[e.work] === e.id && live(e.work) && tiles[e.work] === T_FLOOR &&
-    room[e.work] === (e.st === "research" || e.goal === "research" ? R_LIB : R_TRAIN);
+    room[e.work] === (e.st === "research" || e.goal === "research" ? R_LIB : e.st === "watch" || e.goal === "pit" ? R_PIT : R_TRAIN);
 }
 function goSleep(e) {
   if (e.bed >= 0 && !(room[e.bed] === R_LAIR && live(e.bed) && bedOwner[e.bed] === e.id)) releaseBed(e);
@@ -4487,6 +4523,7 @@ function vanish(e) { burst(e.x, 0.5, e.z, 12, 0xa070ff, 2); var po = nearPortal(
 function crThink(e) {
   var u = UT[e.type];
   if (e.leaving) { goLeave(e); return; }
+  if (e.dazeT > 0) { e.st = "dazed"; e.path = []; return; } /* still out cold from the pit, wherever it was put down */
   var foe = findFoe(e, rally ? 8 : 6.5);
   if (foe) { startFight(e, foe); return; }
   if (rally) {
@@ -4501,6 +4538,7 @@ function crThink(e) {
   }
   if (e.claimNest && (e.bed < 0 || !nests[e.bed])) { if (goSleep(e)) { e.goal = "claim"; return; } }
   e.claimNest = false;
+  if (e.toPit && !(e.toPit < elapsed)) { e.toPit = 0; if (pitWants(e) && goPit(e)) return; } /* dropped on the pit by hand */
   if (e.tired > 0.8 && goSleep(e)) return;
   if (e.hunger > 0.65 && goEat(e)) return;
   if (e.happy < 0.45 && roomCount[R_TEMPLE] >= MIN_ROOM && goPray(e)) return;
@@ -4509,6 +4547,7 @@ function crThink(e) {
   for (var i = 0; i < wk.length; i++) {
     var r = wk[i];
     if (r === R_LIB && researchIdx >= RESEARCH.length) continue;
+    if (r === R_TRAIN && pitWants(e)) { if (goPit(e)) return; continue; }
     if (r === R_TRAIN && (e.level >= TRAIN_CAP || totalGold() < 1)) continue;
     if (goWork(e, r)) return;
   }
@@ -4522,9 +4561,10 @@ function crArrive(e) {
   if (g === "eat" && room[n] === R_HATCH && live(n)) { e.goal = null; e.st = "eat"; e.t = 3 / tierBonus(n); var pigM = henPig[n] && SC.piglet; e.food = pigM ? 1 : 0; henGone[n] = elapsed + 7; burst(e.x, 0.3, e.z, 10, pigM ? 0xf0a8a0 : 0xf4f0e6, 1.6, -0.1); if (cam.dist <= ZOOM_SND) { ambMul = clamp((ZOOM_SND - cam.dist) / 3, 0.3, 1.4); snd(pigM ? "oink" : "cluck", e.x, e.z); } voice(e, "happy"); return; }
   if (g === "pray" && room[n] === R_TEMPLE && live(n)) { e.goal = null; e.st = "pray"; e.t = 25; e.work = n; workRes[n] = e.id; return; }
   if ((g === "research" || g === "train") && e.work === n && workValid(e)) { e.st = g; e.goal = null; e.think = 0.8; e.t = 3; return; }
+  if (g === "pit" && e.work === n && workValid(e)) { e.st = "watch"; e.goal = null; e.think = 0.8; e.t = 0; return; }
   if (g === "leave") { if (n === portalTile || adj4(n, portalTile)) { vanish(e); return; } }
   e.goal = null;
-  if (g === "research" || g === "train") releaseWork(e);
+  if (g === "research" || g === "train" || g === "pit") releaseWork(e);
   e.st = "idle"; e.think = (g === "rally" || g === "wander") ? 0.6 + Math.random() * 1.4 : 0.1;
 }
 function crInterrupt(e) {
@@ -4615,8 +4655,139 @@ function updateCreature(e, dt) {
       if (e.t <= 0) { e.t = 3; if (!spendGold(1)) { releaseWork(e); e.st = "idle"; e.think = 1; break; } }
       e.think -= dt; if (e.think <= 0) { e.think = 0.8; crInterrupt(e); }
       break;
+    case "watch": watchTick(e, dt); break;
+    case "spar": sparTick(e, dt); break;
+    case "dazed":
+      e.dazeT -= dt; if (Math.random() < dt * 1.2) burst(e.x, 0.6, e.z, 1, 0xffe08a, 0.5, -0.3);
+      if (!(e.dazeT > 0)) { e.dazeT = 0; e.st = "idle"; e.think = 0.2; }
+      break;
     default: e.st = "idle";
   }
+}
+
+/* ---------- the Proving Pit (levels 7 to 10) ----------
+   Creatures at the Training Ground's cap take a seat (goal "pit", state "watch") and are paired off into bouts, one at a time
+   in each pit (state "spar"). Blows are real but nobody dies: a creature beaten down to PIT.floor of its health is knocked
+   out (state "dazed") and lies there for PIT.daze seconds, then goes to sleep it off. The winner gets most of the XP.
+   A captured hero can be lifted out of the Prison and dropped on the pit (e.glad = its tile; it stays e.ko, so nothing else
+   fights it): losing kills it, and three wins in a row bring it over to your side.
+   bouts[centre tile] = { c, a, b, t, go }; every creature steps its own half, as its own keeper. */
+var PIT = { win: 260, lose: 120, watch: 0.6, purse: 15, daze: 20, floor: 0.2, wins: 3 }, bouts = {}, pitLonely = [0, -99, -99], pitStats = { bouts: 0, xp: 0 };
+function pitOpen(n) { return n >= 0 && room[n] === R_PIT && live(n) && tiles[n] === T_FLOOR; }
+/* the tile the bouts are fought on: the one its centerpiece stands on (rebuildFloors picks it the same way) */
+function pitSpot(n) {
+  var l = compTiles[roomComp[n]]; if (!l) return -1;
+  if (l.pit === undefined) {
+    var sx = 0, sz = 0, bd = 1e9; l.forEach(function (t) { sx += tcx(t); sz += tcz(t); }); sx /= l.length; sz /= l.length;
+    l.forEach(function (t) { var d = Math.hypot(tcx(t) - sx, tcz(t) - sz); if (d < bd) { bd = d; l.pit = t; } });
+  }
+  return l.pit;
+}
+function pitSeat(n) { var c = pitSpot(n); return c >= 0 && Math.hypot(tcx(n) - tcx(c), tcz(n) - tcz(c)) >= (compTiles[roomComp[n]].length >= 16 ? 1.45 : 0.9); }
+/* level 10 has nothing left to gain, so it only comes when someone is waiting there without an opponent */
+function pitWants(e) { return roomCount[R_PIT] >= MIN_ROOM && e.level >= TRAIN_CAP && e.hp > e.maxhp * 0.7 && !((e.pitCd || 0) > elapsed) && (e.level < 10 || elapsed - pitLonely[K ? KI : 1] < 3); }
+function goPit(e) {
+  var g = bfsFrom(ti(e), function (c) { return pitOpen(c) && pitSeat(c) && (workRes[c] === 0 || workRes[c] === e.id); }, 150);
+  if (g < 0) return false;
+  releaseWork(e); e.work = g; workRes[g] = e.id;
+  e.path = pathFrom(g); e.st = "walk"; e.goal = "pit"; return true;
+}
+function boutAt(c) {
+  var b = bouts[c]; if (!b) return null;
+  if (b.a.bout === b && b.b.bout === b && b.a.st === "spar" && b.b.st === "spar" && !b.a.dead && !b.b.dead && !b.a.held && !b.b.held && pitOpen(c)) return b;
+  delete bouts[c]; return null;
+}
+function pitMatch(c) {
+  var L = [], G = null, comp = roomComp[c], i, e;
+  for (i = 0; i < ents.length; i++) {
+    e = ents[i]; if (e.dead || e.held || roomComp[ti(e)] !== comp) continue;
+    if (e.ko && e.glad >= 0 && e.st === "gwait") { if (!G) G = e; } else if (e.side === CR && e.st === "watch" && e.hp > e.maxhp * 0.6) L.push(e);
+  }
+  L.sort(function (p, q) { return (p.level >= 10) - (q.level >= 10) || q.t - p.t; });
+  if (!L.length || L[0].level >= 10) return;
+  if (!G && L.length < 2) { if (L[0].t > 5) pitLonely[K ? KI : 1] = elapsed; return; }
+  if (!spendGold(PIT.purse)) { if (L[0].t % 12 < 1) floater(tcx(c), 1, tcz(c), "No gold for the purse", "#ffb7a0"); return; }
+  var b = bouts[c] = { c: c, a: L[0], b: G || L[1], t: 0, go: false }; pitStats.bouts++;
+  [b.a, b.b].forEach(function (o, k) { o.bout = b; o.st = "spar"; o.path = []; o.goal = null; o.ready = false; o.corner = k ? Math.PI : 0; o.cd = 0.4 + Math.random() * 0.6; o.think = 0.5; });
+  if (cam.dist <= ZOOM_SND + 4) snd("clank", tcx(c), tcz(c));
+}
+function boutLeave(e) { e.bout = null; e.sparMv = false; if (e.glad >= 0) { e.st = "gwait"; e.path = []; } else { releaseWork(e); e.path = []; e.st = "idle"; e.think = 0.2; } }
+function sparTick(e, dt) {
+  var b = e.bout, u = UT[e.type];
+  if (!b || boutAt(b.c) !== b) { boutLeave(e); return; }
+  var f = b.a === e ? b.b : b.a, cx = tcx(b.c), cz = tcz(b.c);
+  if (b.a === e) b.t += dt;
+  if (!(e.glad >= 0)) { /* a raid or the War Horn stops the bout */
+    e.think -= dt;
+    if (e.think <= 0) { e.think = 0.6; var foe = findFoe(e, 6.5); if (foe) { e.bout = null; e.sparMv = false; startFight(e, foe); return; } if (rally || e.leaving) { boutLeave(e); return; } }
+  }
+  if (b.t > 60 || (!b.go && b.t > 14)) { e.pitCd = elapsed + 10; boutLeave(e); return; }
+  if (ti(e) !== b.c && !e.ready) { /* in from its seat */
+    if (!e.path.length) { var g = bfsFrom(ti(e), function (t) { return t === b.c; }, 60); if (g < 0) { boutLeave(e); return; } e.path = pathFrom(g); }
+    moveAlong(e, dt, speedOf(e)); return;
+  }
+  e.path = [];
+  /* the two circle each other slowly */
+  var R = compTiles[roomComp[b.c]].length >= 16 ? 0.52 : 0.42, an = hash(b.c % W, (b.c / W) | 0, 3) * TAU + (b.go ? b.t * 0.3 : 0) + e.corner;
+  var px = cx + Math.cos(an) * R - (e.ox || 0), pz = cz + Math.sin(an) * R - (e.oz || 0), pd = Math.hypot(px - e.x, pz - e.z);
+  e.sparMv = pd > 0.2; if (pd > 0.02) stepToward(e, px, pz, dt, e.sparMv ? speedOf(e) : 0.5, 0);
+  if (!e.sparMv) e.ready = true;
+  if (!e.ready || !f.ready) return;
+  if (!b.go) { b.go = true; b.t = 0; if (!foreign(b.a) || visNow(b.a)) floater(cx, 1.5, cz, "Fight!", "#ffcf8a"); }
+  e.heading = Math.atan2(f.x + (f.ox || 0) - e.x - (e.ox || 0), f.z + (f.oz || 0) - e.z - (e.oz || 0));
+  if (e.cd > 0 || e.stunT > 0) return;
+  var big = Math.random() < 0.18, dmg = u.dmg * lvlMul(e.level) * (0.8 + Math.random() * 0.4) * (big ? 1.6 : 1);
+  e.cd = u.cd * (0.9 + Math.random() * 0.3); if (big) e.abAnim = 1; e.atkAnim = 0.35;
+  f.hp -= dmg; f.flash = 0.15; snd("swing", f.x, f.z); if (Math.random() < 0.25) voice(e, "attack"); else if (big) voice(f, "hurt");
+  burst(f.x, 0.5, f.z, big ? 8 : 3, u.range > 0 ? u.proj : 0xfff0c0, big ? 2.6 : 1.8);
+  if (f.hp <= f.maxhp * (f.glad >= 0 ? 0 : PIT.floor)) boutEnd(b, e, f);
+}
+function boutEnd(b, w, l) {
+  delete bouts[b.c]; w.bout = l.bout = null; w.sparMv = l.sparMv = false;
+  var tb = tierBonus(b.c), seen1 = !foreign(w.glad >= 0 ? l : w) || visNow(w);
+  var worth = function (me, o) { return clamp(1 + 0.12 * (o.level - me.level), 0.6, 1.6) * (o.glad >= 0 ? 1.25 : 1) * tb; };
+  if (!(w.glad >= 0)) {
+    var gx = PIT.win * worth(w, l); pitStats.xp += gx; w.hp = Math.min(w.maxhp, w.hp + w.maxhp * 0.2); w.happy = Math.min(1, w.happy + 0.08); w.pitWins = (w.pitWins || 0) + 1;
+    releaseWork(w); w.st = "idle"; w.think = 1.6; w.cheer = 1.4; voice(w, "happy"); if (seen1) floater(w.x, 1.3, w.z, "Victory", "#ffd36b"); gainXp(w, gx);
+  }
+  if (l.glad >= 0) { /* a beaten prisoner dies here: no second capture. It was counted as a kill when it was knocked out */
+    l.glad = -1; l.ko = false; l.noCapture = true; l.hp = 0; kills--; if (seen1) floater(l.x, 1, l.z, "Slain in the pit", "#ffb7a0");
+  } else {
+    var lx = PIT.lose * worth(l, w); pitStats.xp += lx; releaseWork(l); l.hp = Math.max(1, l.maxhp * PIT.floor); l.dazeT = PIT.daze; l.st = "dazed"; l.path = []; l.tired = Math.max(l.tired, 0.85);
+    snd("ko", l.x, l.z); if (seen1) floater(l.x, 1, l.z, "Knocked out", "#c8ccd4"); gainXp(l, lx);
+  }
+  if (w.glad >= 0) {
+    w.pitWins = (w.pitWins || 0) + 1; w.st = "gwait"; w.hp = Math.min(w.maxhp, w.hp + w.maxhp * 0.35);
+    if (w.pitWins >= PIT.wins) { w.glad = -1; w.pitWins = 0; convertHero(w); }
+    else if (seen1) floater(w.x, 1.3, w.z, w.pitWins + " of " + PIT.wins + " wins", "#cfe4ff");
+  }
+  if (seen1) { shock(tcx(b.c), tcz(b.c), 0xff8a3a, 1.1, 0.6); burst(tcx(b.c), 0.2, tcz(b.c), 12, 0xd8b890, 2); }
+  var comp = roomComp[b.c]; ents.forEach(function (o) { if (o.st === "watch" && !o.dead && roomComp[ti(o)] === comp) { o.cheer = 1 + Math.random() * 0.8; o.t = Math.max(o.t, 0); if (Math.random() < 0.5) voice(o, "happy"); } });
+}
+/* a creature in its seat: finds a bout, or watches one and learns a little */
+function watchTick(e, dt) {
+  if (!workValid(e) || !pitOpen(e.work)) { releaseWork(e); e.st = "idle"; e.think = 0; return; }
+  var c = pitSpot(e.work), b = boutAt(c); e.t += dt;
+  e.heading = Math.atan2(tcx(c) - e.x, tcz(c) - e.z);
+  if (b) { if (b.go) { gainXp(e, PIT.watch * dt * tierBonus(e.work)); if (!(e.cheer > 0) && Math.random() < dt * 0.12) { e.cheer = 0.7; if (Math.random() < 0.4) voice(e, "happy"); } } }
+  else pitMatch(c);
+  if (e.st !== "watch") return;
+  if (e.t > 45 && !b) { e.pitCd = elapsed + 25; releaseWork(e); e.st = "idle"; e.think = 0.2; return; } /* nobody to fight: do something else for a while */
+  e.think -= dt; if (e.think <= 0) { e.think = 0.8; crInterrupt(e); }
+}
+/* a prisoner in the pit */
+function gladTick(e, dt) {
+  if (!pitOpen(ti(e))) { e.glad = -1; e.bout = null; escapePrison(e, "pit"); return; }
+  if (e.st === "spar") { if (!(e.stunT > 0)) sparTick(e, dt); else e.stunT -= dt; return; }
+  e.st = "gwait"; e.hp = Math.min(e.maxhp, e.hp + dt * 1.5);
+  var c = pitSpot(ti(e)); if (c >= 0 && c !== ti(e)) e.heading = Math.atan2(tcx(c) - e.x, tcz(c) - e.z);
+}
+/* prisoners are the only heroes you can lift: into the pit, or back into a cell */
+function liftable(e) { return !foreign(e) || (e.ko && !e.dead && !e.held && ((e.prison >= 0 && owner[e.prison] === ME) || (e.glad >= 0 && owner[ti(e)] === ME))); }
+function dropPrisoner(e, n) {
+  if (pitOpen(n)) { e.prison = e.cell = -1; e.glad = n; e.st = "gwait"; e.koT = 0; toast("The prisoner will fight in your Proving Pit. If it wins " + PIT.wins + " bouts, it joins you.", "good", n); return true; }
+  if (room[n] === R_PRISON && live(n) && !cellOwner[n]) { e.prison = e.cell = n; cellOwner[n] = e.id; e.glad = -1; e.st = "ko"; return true; }
+  toast("Drop a prisoner on a Proving Pit or in a free Prison cell."); return false;
 }
 
 /* ---------- Heroes ---------- */
@@ -4904,9 +5075,9 @@ function rivalTick(dt) {
    (placeTrap) and casting spells (castSpell). Its layout is the plan from buildBlueprint (rbp). It runs as keeper 2, so
    ME, CR, IMP, mark, heart (its fire), rheart (the player's fire), gold and research are all its own. */
 var BOT = null, BOT1 = null, pbp = null, duelEx = null, duelVis = null; /* BOT1 and pbp: keeper 1's bot and plan, in the AI duel */
-var BOT_MIN = {}; BOT_MIN[R_LAIR] = 9; BOT_MIN[R_HATCH] = 6; BOT_MIN[R_LIB] = 6; BOT_MIN[R_TRAIN] = 9; BOT_MIN[R_TREAS] = 4; BOT_MIN[R_WORK] = 4; BOT_MIN[R_PRISON] = 4; BOT_MIN[R_GRAVE] = 6; BOT_MIN[R_TEMPLE] = 6; BOT_MIN[R_SHRINE] = 4;
-var BOT_WANT = {}; BOT_WANT[R_LAIR] = 12; BOT_WANT[R_HATCH] = 9; BOT_WANT[R_LIB] = 9; BOT_WANT[R_TREAS] = 9; BOT_WANT[R_TRAIN] = 9; BOT_WANT[R_WORK] = 6;
-var BOT_RESEARCH = { 5: "train", 6: "shrine", 7: "prison", 8: "workshop", 11: "graveyard", 12: "temple" };
+var BOT_MIN = {}; BOT_MIN[R_LAIR] = 9; BOT_MIN[R_HATCH] = 6; BOT_MIN[R_LIB] = 6; BOT_MIN[R_TRAIN] = 9; BOT_MIN[R_TREAS] = 4; BOT_MIN[R_WORK] = 4; BOT_MIN[R_PRISON] = 4; BOT_MIN[R_GRAVE] = 6; BOT_MIN[R_TEMPLE] = 6; BOT_MIN[R_SHRINE] = 4; BOT_MIN[R_PIT] = 9;
+var BOT_WANT = {}; BOT_WANT[R_LAIR] = 12; BOT_WANT[R_HATCH] = 9; BOT_WANT[R_LIB] = 9; BOT_WANT[R_TREAS] = 9; BOT_WANT[R_TRAIN] = 9; BOT_WANT[R_WORK] = 6; BOT_WANT[R_PIT] = 9;
+var BOT_RESEARCH = { 5: "train", 6: "shrine", 7: "prison", 8: "workshop", 11: "graveyard", 12: "temple", 13: "pit" };
 /* a new game: hand the rival's base to keeper 2 with the player's starting rules, and start the bot */
 function botStart() {
   var bp = rbp; kInit(); rbp = bp;
@@ -5052,6 +5223,11 @@ function botThink() {
       BOT.slots.forEach(function (s) { if (BOT.types[s.key]) return; if (s.t.length >= (BOT_MIN[need] || 4) && !best) best = s; if (!big || s.t.length > big.t.length) big = s; });
       var pick = best || big;
       if (pick) { BOT.types[pick.key] = need; botMarkPlan(pick.t.concat([pick.door]).concat(botCorridor(pick.door))); }
+      /* the plan is full: once its research is done and three of its creatures are past what training can teach, its Library has no more use, so it is sold and becomes its Proving Pit */
+      else if (roomUnlocked(R_PIT) && researchIdx >= RESEARCH.length && !roomTotal[R_PIT] && gold > 1300 && ents.filter(function (e) { return e.side === CR && !e.dead && e.level >= TRAIN_CAP; }).length >= 3) {
+        var spare = BOT.slots.filter(function (s) { return BOT.types[s.key] === R_LIB && s.t.length >= BOT_MIN[R_PIT]; })[0];
+        if (spare) { spare.t.forEach(function (n) { if (room[n] && owner[n] === ME) sellTile(n, false); }); BOT.types[spare.key] = R_PIT; }
+      }
     }
   }
   /* 6. gold: keep a few seam tiles marked while there is room to store it */
@@ -5107,14 +5283,14 @@ function botNextRoom(crs, gold, cap, portalOpen) {
   if (!tot(R_LAIR)) return R_LAIR;
   if (!tot(R_HATCH)) return R_HATCH;
   if (!tot(R_TREAS) && (gold > cap * 0.6 || elapsed > 240)) return R_TREAS;
-  if (!tot(R_LIB)) return R_LIB;
+  if (!tot(R_LIB) && !tot(R_PIT)) return R_LIB;
   if (portalOpen && crs >= beds - 1) return R_LAIR;
   if (roomUnlocked(R_WORK) && !tot(R_WORK)) return R_WORK;
-  for (var r in BOT_RESEARCH) { r = +r; if (roomUnlocked(r) && !tot(r) && (r !== R_PRISON || crs >= 3)) return r; }
+  for (var r in BOT_RESEARCH) { r = +r; if (roomUnlocked(r) && !tot(r) && (r !== R_PRISON || crs >= 3) && (r !== R_PIT || crs >= 6)) return r; }
   if (gold > cap * 0.75) return R_TREAS;
   if (crs >= 8 && tot(R_HATCH) < 2) return R_HATCH;
   if (crs >= 6 && tot(R_TRAIN) < 2 && roomUnlocked(R_TRAIN)) return R_TRAIN;
-  if (tot(R_LIB) < 2) return R_LIB;
+  if (tot(R_LIB) < 2 && researchIdx < RESEARCH.length) return R_LIB;
   return 0;
 }
 function rivalDug(n) { return !(tiles[n] === T_ROCK || tiles[n] === T_GOLD) || fort[n]; }
@@ -5429,10 +5605,10 @@ function tryCapture(e) {
   if (!toldCapture) { toldCapture = true; toast("A hero is down. Your Scuttlers will drag it to the Prison.", "good", e); }
   return true;
 }
-function escapePrison(e) {
+function escapePrison(e, from) {
   if (e.prison >= 0 && cellOwner[e.prison] === e.id) cellOwner[e.prison] = 0;
   e.prison = -1; e.cell = -1; e.ko = false; e.hp = e.maxhp * 0.3; e.st = "idle"; e.think = 0; e.noCapture = true;
-  toast("A " + UT[e.type].name + " broke out of your Prison.", "warn", e);
+  toast("A " + UT[e.type].name + " broke out of your " + (from === "pit" ? "Proving Pit" : "Prison") + ".", "warn", e);
 }
 function convertHero(e) {
   if (e.prison >= 0 && cellOwner[e.prison] === e.id) cellOwner[e.prison] = 0;
@@ -5448,6 +5624,7 @@ function markConverted(e) {
   P(e.mesh, gTorus, bas(0xff7a2f, true), 0.32, 0.32, 0.32, 0, 0.04, 0, Math.PI / 2);
 }
 function updateKo(e, dt) {
+  if (e.glad >= 0) { gladTick(e, dt); return; }
   if (e.carriedBy) {
     var c = entById[e.carriedBy];
     if (!c || c.dead || c.held || c.carryHero !== e.id) e.carriedBy = 0;
@@ -5640,7 +5817,8 @@ function pickUp(e) {
   if (e === possessed) stopPossess();
   if (NET.gposs === e) gStopPossess();
   releaseJob(e); releaseWork(e); dropCaptive(e);
-  e.held = true; e.st = "idle"; e.path = []; e.target = null; e.goal = null;
+  if (e.ko) { if (e.prison >= 0 && cellOwner[e.prison] === e.id) cellOwner[e.prison] = 0; e.prison = e.cell = -1; e.glad = -1; } /* a prisoner */
+  e.held = true; e.st = "idle"; e.path = []; e.target = null; e.goal = null; e.bout = null;
   snd("pick"); e.mesh.visible = false; e.bar.visible = false; held.push(e); updateTray();
   return true;
 }
@@ -5648,7 +5826,10 @@ function dropAt(n) {
   if (!held.length) return false;
   if (NET.role === "guest") return netCmd({ k: "drop", n: n });
   if (!passable(n) || owner[n] !== ME) { toast("Drop creatures onto your own ember floor."); return false; }
+  if (held[held.length - 1].ko && !dropPrisoner(held[held.length - 1], n)) return false;
   var e = held.pop(); if (tut && e.side === CR) tut.dropped = true; e.held = false; e.x = tcx(n); e.z = tcz(n); e.stunT = 0.4; e.st = "idle"; e.think = 0.4;
+  if (e.ko) { e.st = e.glad >= 0 ? "gwait" : "ko"; e.stunT = 0; }
+  else if (e.side === CR && pitOpen(n)) { if (e.level < TRAIN_CAP) toast("The Proving Pit takes creatures of level " + TRAIN_CAP + " and up. Train this one first.", "", n); else { e.toPit = elapsed + 4; e.pitCd = 0; } }
   e.mesh.visible = true; snd("drop"); burst(e.x, 0.2, e.z, 6, 0xff8a3a, 1.5); updateTray();
   return true;
 }
@@ -5692,7 +5873,7 @@ function sellTile(n, first) {
     var bb = addGoldAny(Math.floor(roomCost(r) / 2)); floater(tcx(n), 0.6, tcz(n), "+" + bb, "#f2b544"); return;
   }
   var g = tgold[n]; tgold[n] = 0; room[n] = 0;
-  if (workRes[n]) { var w = entById[workRes[n]]; if (w) { w.work = -1; if (w.st === "research" || w.st === "train") w.st = "idle"; } workRes[n] = 0; }
+  if (workRes[n]) { var w = entById[workRes[n]]; if (w) { w.work = -1; if (w.st === "research" || w.st === "train" || w.st === "watch") w.st = "idle"; } workRes[n] = 0; }
   if (bedOwner[n]) { var b = entById[bedOwner[n]]; if (b) b.bed = -1; bedOwner[n] = 0; }
   recount(); mapDirty = true;
   var back = addGoldAny(Math.floor(roomCost(r) / 2) + g);
@@ -5866,6 +6047,7 @@ function resize() {
 function svg(d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; }
 var IC = {
   grave: svg('<path d="M7 21V9a5 5 0 0 1 10 0v12"/><path d="M4 21h16M12 9v6M9.5 11.5h5"/>'),
+  pit: svg('<ellipse cx="12" cy="17.500" rx="9" ry="3.700"/><path d="M6 3l9 10M18 3L9 13M7.500 14l3-3M16.500 14l-3-3"/>'),
   temple: svg('<path d="M3 9l9-5 9 5"/><path d="M5 9v10M9.5 9v10M14.5 9v10M19 9v10M3 21h18"/>'),
   hand: svg('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.6a6 6 0 0 1-4.6-2.2L4.5 14.7a1.6 1.6 0 0 1 2.4-2.1L8 13.6"/>'),
   slap: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'),
@@ -5913,6 +6095,7 @@ var KB = [
   ["pause", "Pause", "Game", "Space"], ["speed", "Game speed", "Game", "Period"], ["log", "Message log", "Game", "KeyL"], ["gold", "Gold over time", "Game", "KeyG"], ["mute", "Mute sound", "Game", "KeyM"]
 ];
 [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 9, 10].forEach(function (r, i) { KB.push(["room:" + r, ROOMS[r].name, "Rooms", "S+" + ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"][i]]); });
+KB.push(["room:13", ROOMS[13].name, "Rooms", "S+BracketLeft"]);
 SPELL_ORDER.forEach(function (id, i) { KB.push(["spell:" + id, SPELLS[id].name, "Spells", "A+Digit" + (i + 1)]); });
 [1, 2, 3].forEach(function (t) { KB.push(["trap:" + t, TRAPS[t].name, "Traps", "A+" + ["", "Digit8", "Digit9", "Digit0"][t]]); });
 var KBD = {}, kbCap = null, kbMsg = ""; KB.forEach(function (a) { KBD[a[0]] = a; });
@@ -6113,7 +6296,7 @@ function buildStrip() {
   stripEl.innerHTML = ""; cards = []; stripEl.dataset.tab = tab;
   var k = 1;
   if (tab === "rooms") {
-    [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 9, 10].filter(function (r) { return r === R_BRIDGE ? mapWater : r === R_SBRIDGE ? mapLava : true; }).forEach(function (r) { var key = k++; (function (r, key) {
+    [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 9, 10].filter(function (r) { return r === R_BRIDGE ? mapWater : r === R_SBRIDGE ? mapLava : true; }).forEach(function (r) { var key = k++; (function (r, key) {
       var R = ROOMS[r];
       addCard({ id: "room:" + r, icon: IC[R.icon], key: key, act: function () { if (!roomUnlocked(r)) { toast("Research the " + R.name + " in a Library first."); return; } setTool("room:" + r); },
         update: function () {
@@ -6423,10 +6606,11 @@ function statusText(e) {
   if (e.side === IMP && e.carryHero) return "Dragging a prisoner";
   if (e.side === IMP && e.st === "fortify") return "Fortifying a wall";
   if (e.side === IMP) return e.st === "dig" ? "Digging" : e.st === "claim" ? "Claiming ember" : e.carry > 0 ? "Hauling " + Math.floor(e.carry) + " gold" : e.st === "walk" ? "On the move" : "Idle";
+  if (e.ko && (e.st === "gwait" || e.st === "spar")) return (e.st === "spar" ? "Fighting for its freedom" : "Waiting to fight") + ", " + (e.pitWins || 0) + " of " + PIT.wins + " wins";
   if (e.ko) return e.prison >= 0 ? "Imprisoned, " + Math.floor(e.convert * 100) + "% turned" : e.carriedBy ? "Being dragged to the Prison" : "Knocked out";
   if (e.side === "hero") return e.st === "fight" ? "Fighting" : e.st === "hdig" ? "Tunnelling" : e.guard >= 0 ? "Guarding" : "Raiding";
-  var s = { fight: "Fighting", sleep: "Sleeping", eat: "Eating", research: "Researching", train: "Training", pray: "Praying" }[e.st];
-  if (!s) s = e.leaving ? "Leaving the dungeon" : e.goal === "rally" ? "Answering the call" : e.st === "walk" ? "On the move" : "Idle";
+  var s = { fight: "Fighting", sleep: "Sleeping", eat: "Eating", research: "Researching", train: "Training", pray: "Praying", watch: "Watching the bouts", spar: "Fighting a bout", dazed: "Knocked out in the pit" }[e.st];
+  if (!s) s = e.leaving ? "Leaving the dungeon" : e.goal === "rally" ? "Answering the call" : e.goal === "pit" ? "Heading for the Proving Pit" : e.st === "walk" ? "On the move" : "Idle";
   var needs = [];
   if (e.hunger > 0.65) needs.push("hungry"); if (e.tired > 0.8) needs.push("tired"); if (e.happy < 0.35) needs.push("unhappy");
   return s + (needs.length ? " · " + needs.join(", ") : "");
@@ -6515,7 +6699,7 @@ function unitAt(lp, type, ownOnly, radius) {
   var best = null, bd = radius || (type === "touch" ? 38 : 26);
   for (var i = 0; i < ents.length; i++) {
     var e = ents[i]; if (e.held || e.dead) continue;
-    if (ownOnly && foreign(e)) continue;
+    if (ownOnly && !liftable(e)) continue;
     if (foreign(e) && !visNow(e)) continue;
     var s = project(e.x + e.ox, 0.4 * (UT[e.type].scale || 1), e.z + e.oz); if (!s) continue;
     var d = Math.hypot(s[0] - lp[0], s[1] - lp[1]);
@@ -6838,7 +7022,7 @@ var AMB_SND = { drip: 1, cluck: 1, page: 1, thwack: 1, crackle: 1, anvil: 1, win
 var rdtA = 0.016, ambT = 1, roomSndTiles = [], roomSndDirty = true;
 var BNC = { t: 0, src: new Float32Array(N * 3), a: new Float32Array(N * 3), b: new Float32Array(N * 3), cur: new Float32Array(N * 3), px: new Uint16Array(N * 4), on: false };
 /* what a floor adds to the light it throws back */
-var BNC_TINT = {}; BNC_TINT[R_TREAS] = [1.25, 1.05, 0.55]; BNC_TINT[R_GRAVE] = [0.8, 1, 0.8]; BNC_TINT[R_TEMPLE] = [1.15, 1.05, 0.9]; BNC_TINT[R_LIB] = [1.05, 0.95, 0.85]; BNC_TINT[R_TRAIN] = [1.1, 1.05, 0.9]; BNC_TINT[R_PRISON] = [0.8, 0.85, 0.9];
+var BNC_TINT = {}; BNC_TINT[R_TREAS] = [1.25, 1.05, 0.55]; BNC_TINT[R_GRAVE] = [0.8, 1, 0.8]; BNC_TINT[R_TEMPLE] = [1.15, 1.05, 0.9]; BNC_TINT[R_LIB] = [1.05, 0.95, 0.85]; BNC_TINT[R_TRAIN] = [1.1, 1.05, 0.9]; BNC_TINT[R_PRISON] = [0.8, 0.85, 0.9]; BNC_TINT[R_PIT] = [1.15, 0.9, 0.75];
 function bounceTick(dt) {
   var B = THREE.BOUNCE; if (!B) return;
   B.k.z = opts.pc.bounce === "off" ? 0 : 3.8; /* 1.2 in the game's light units: every light here is times PI */ if (!B.k.z) return;
@@ -6936,7 +7120,7 @@ function ambientTick(dt) {
   if (Math.random() < 0.22) { var rx = cam.tx + (Math.random() - 0.5) * 16, rz = cam.tz + (Math.random() - 0.5) * 16; snd("drip", rx, rz); return; }
   if (!near.length) return;
   var t0 = near[Math.floor(Math.random() * near.length)], r = room[t0], x = tcx(t0), z = tcz(t0);
-  var map = {}; map[R_HATCH] = "cluck"; map[R_LIB] = "page"; map[R_TRAIN] = "thwack"; map[R_SHRINE] = "crackle"; map[R_WORK] = "anvil"; map[R_GRAVE] = "wind"; map[R_TEMPLE] = "chime"; map[R_PRISON] = "chain"; map[R_LAIR] = "snore";
+  var map = {}; map[R_HATCH] = "cluck"; map[R_LIB] = "page"; map[R_TRAIN] = "thwack"; map[R_SHRINE] = "crackle"; map[R_WORK] = "anvil"; map[R_GRAVE] = "wind"; map[R_TEMPLE] = "chime"; map[R_PRISON] = "chain"; map[R_LAIR] = "snore"; map[R_PIT] = "crackle";
   if (map[r]) snd(map[r], x, z);
 }
 function voice(e, kind) {
@@ -6967,15 +7151,17 @@ function updateEntityMeshes(dt, t) {
     }
     var bk = e.side === CR ? "cr" : e.side === IMP ? "imp" : e.side === OCR ? "rcr" : e.side === OIMP ? "rimp" : e.side, bm = barMats[bk] || barMats[e.side];
     if (bm && e.bar.userData.fg.material !== bm) e.bar.userData.fg.material = bm;
-    var moving = (e.path.length > 0 && (e.st === "walk" || e.st === "fight")) || (isPoss(e) && e.pmove);
+    var moving = (e.path.length > 0 && (e.st === "walk" || e.st === "fight" || e.st === "spar")) || (e.st === "spar" && e.sparMv) || (isPoss(e) && e.pmove);
+    var down = e.ko ? e.st !== "spar" && e.st !== "gwait" : e.st === "dazed"; /* a prisoner in the pit is on its feet */
     e.anim += dt * (moving ? 11 : 3);
     var lift = U.hover ? 0.1 + Math.sin(t * 3 + e.id) * 0.05 : moving ? Math.abs(Math.sin(e.anim)) * 0.06 : 0;
+    if (e.cheer > 0) { if (!paused) e.cheer -= dt * Math.min(speed, 2); lift += Math.abs(Math.sin(e.cheer * 9)) * 0.16; }
     if (e.carriedBy) lift = 0.5;
     m.position.set(e.x + e.ox, lift, e.z + e.oz);
     if (outOfView(e.x, e.z) || (e === possessed && fpOn())) { m.visible = false; e.bar.visible = false; m.rotation.y = e.heading; continue; }
     var da = e.heading - m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
     m.rotation.y += da * Math.min(1, dt * 12);
-    m.rotation.z = e.st === "sleep" || e.ko ? 1.25 : 0;
+    m.rotation.z = e.st === "sleep" || down ? 1.25 : 0;
     var sc = (U.scale || 1) * (1 + Math.max(0, e.flash) * 1.1), sy = 1, sxz = 1;
     m.rotation.x = 0;
     if (!ud.mixer && !reduceMotion) {
@@ -6997,9 +7183,9 @@ function updateEntityMeshes(dt, t) {
         var mk = e.mvAnim > 0 && ud.acts["x_" + e.mvKey] ? "x_" + e.mvKey : "";
         var task = !moving && ud.acts[e.st] && (e.st === "train" || e.st === "research" || e.st === "eat" || e.st === "pray") ? e.st : "";
         if (mk && ud.cur !== mk && ud.acts[mk].loop === THREE.LoopOnce) ud.acts[mk].timeScale = Math.max(1, ud.len[mk] / e.mvDur);
-        playAct(ud, e.ko ? "lie" : e.st === "sleep" ? (ud.acts.sleep ? "sleep" : "lie") : job ? job : mk ? mk : e.hlAnim > 0 && ud.acts.heal ? "heal" : e.abAnim > 0 && ud.acts.special ? "special" : task ? task : e.atkAnim > 0 ? "attack" : (e.st === "train" || e.st === "hdig" || e.st === "hdoor") ? "work" : moving ? "walk" : "idle");
+        playAct(ud, down ? "lie" : e.st === "sleep" ? (ud.acts.sleep ? "sleep" : "lie") : job ? job : mk ? mk : e.hlAnim > 0 && ud.acts.heal ? "heal" : e.abAnim > 0 && ud.acts.special ? "special" : task ? task : e.atkAnim > 0 ? "attack" : (e.st === "train" || e.st === "hdig" || e.st === "hdoor") ? "work" : moving ? "walk" : "idle");
       } else
-      playAct(ud, (e.ko || e.st === "sleep") ? "lie" : e.atkAnim > 0 ? "attack" : (e.st === "hdig" || e.st === "hdoor" || e.st === "train") ? "work" : moving ? "walk" : "idle");
+      playAct(ud, (down || e.st === "sleep") ? "lie" : e.atkAnim > 0 ? "attack" : (e.st === "hdig" || e.st === "hdoor" || e.st === "train") ? "work" : moving ? "walk" : "idle");
       ud.mixer.update(paused || overlayOpen() ? 0 : dt * Math.min(speed, 2));
       if (ud.cr && ud.inner) { crGearTick(e, ud, m, t); crFx(e, ud, dt * Math.min(speed, 2), t); }
     }
@@ -7016,7 +7202,7 @@ function updateEntityMeshes(dt, t) {
       if ((U.drakeWings || ud.drakeWings)) { ud.wl.rotation.z = 0.2 + flap; ud.wr.rotation.z = -0.2 - flap; }
       else { ud.wl.rotation.y = -0.4 - flap; ud.wr.rotation.y = 0.4 + flap; }
     }
-    var showBar = !e.ko && (e.hp < e.maxhp - 0.5 || e === hoverEnt || foreign(e) || e === possessed);
+    var showBar = !down && (e.st === "spar" || e.hp < e.maxhp - 0.5 || e === hoverEnt || foreign(e) || e === possessed);
     e.bar.visible = showBar;
     if (showBar) {
       var fr = clamp(e.hp / e.maxhp, 0.001, 1), fg = e.bar.userData.fg;
@@ -7051,7 +7237,7 @@ var CURS = (function () {
 var curNow = "";
 function setCursor(k) { if (k === curNow) return; curNow = k; cv.style.cursor = CURS[k] || k || CURS.arrow; }
 function mouseCursor(e, n, t) {
-  var own = e && !foreign(e);
+  var own = e && liftable(e);
   setCursor(possessed ? "crosshair" : t === "dig" ? (paint.on ? (paint.mode ? "dig" : "undig") : n >= 0 && digTarget(n) ? (mark[n] ? "undig" : "dig") : held.length ? "nodrop" : "dig")
     : t === "sell" ? "sell" : t === "slap" ? "slap" : isPaintTool(t) ? "build" : t.indexOf("spell:") === 0 ? "spell"
     : own ? (held.length ? "fist" : "hand") : held.length ? (n >= 0 && passable(n) && owner[n] === ME ? "drop" : "nodrop") : e ? "look"
@@ -7159,7 +7345,8 @@ function infoUnitHtml(e) {
   if (mine && e.side === CR && e.moodWhy && e.moodWhy.length) h += '<ul class="ic-why">' + e.moodWhy.map(function (w) { return w[0] === "+" ? '<li class="p">+ ' + escH(w.slice(1)) + "</li>" : w[0] === "-" ? '<li class="m">− ' + escH(w.slice(1)) + "</li>" : "<li>" + escH(w) + "</li>"; }).join("") + "</ul>";
   var dmg = Math.round(U.dmg * lvlMul(e.level));
   h += '<div class="ic-nums"><span>Hits <b>' + dmg + "</b></span><span><b>" + (U.range > 0 ? "Ranged" : "Melee") + "</b></span><span>Speed <b>" + U.speed + "</b></span>" + (mine && e.side === CR ? "<span>Wage <b>" + wageOf(e) + "</b> gold</span>" : "") + "</div>";
-  if (mine && !e.ko && !cfg.duel) h += '<div class="ic-acts"><button type="button" data-a="pick">Pick up</button><button type="button" data-a="follow" aria-pressed="' + (INFO.follow === e) + '">Follow</button><button type="button" data-a="poss">Possess</button></div>';
+  if (!mine && liftable(e) && !cfg.duel) h += '<div class="ic-acts"><button type="button" data-a="pick">Pick up</button><button type="button" data-a="follow" aria-pressed="' + (INFO.follow === e) + '">Follow</button></div>';
+  else if (mine && !e.ko && !cfg.duel) h += '<div class="ic-acts"><button type="button" data-a="pick">Pick up</button><button type="button" data-a="follow" aria-pressed="' + (INFO.follow === e) + '">Follow</button><button type="button" data-a="poss">Possess</button></div>';
   else if (!cfg.duel) h += '<div class="ic-acts"><button type="button" data-a="follow" aria-pressed="' + (INFO.follow === e) + '">Follow</button></div>';
   return h;
 }
@@ -8435,7 +8622,7 @@ function resetState() { LD.n++; ghReset();
   waveNo = 0; raidT = 330; raidWarned = false; pending = []; spawnCd = 0;
   payT = 150; portalT = 20; hintLair = false; noStoreT = -99;
   rally = null; gameOver = false; elapsed = 0; kills = 0; peakCr = 0; freePlay = false;
-  graves = 0; looseGold.fill(0); msgLog = []; logUnread = 0; if ($("logBadge")) $("logBadge").hidden = true; prevTier.fill(0); tierInit = false;
+  bouts = {}; pitLonely = [0, -99, -99]; graves = 0; looseGold.fill(0); msgLog = []; logUnread = 0; if ($("logBadge")) $("logBadge").hidden = true; prevTier.fill(0); tierInit = false;
   tut = cfg.tutorial ? { step: 0, dropped: false, slapped: false, possessed: false, goldMarked: false } : null;
 }
 function newGame(s, carry) {
@@ -8475,7 +8662,7 @@ function serialize() {
     heartHp: heart.hp, altarHp: altar.hp, rally: rally, rv: rv, rheartHp: rheart ? rheart.hp : 0, rmark: arr(rmark), rfort: arr(rfort), rbp: packBp(), bot: BOT ? { skill: BOT.skill, atkT: BOT.atkT, wave: BOT.wave, types: BOT.types, core: BOT.core } : null, cam: { tx: cam.tx, tz: cam.tz, yaw: cam.yawT, dist: cam.distT },
     k2: K ? kPack(K[2]) : null, net: mpGame || "",
     ents: ents.filter(function (e) { return !e.dead; }).map(function (e) {
-      return { k: e.k || 0, raid: !!e.raid, type: e.type, x: e.x, z: e.z, hp: e.hp, level: e.level, xp: e.xp, carry: e.carry, hunger: e.hunger, tired: e.tired, happy: e.happy, guard: e.guard, held: e.held, leaving: e.leaving, side: e.side, converted: e.converted, ko: e.ko, prison: e.prison, convert: e.convert, koT: e.koT };
+      return { k: e.k || 0, raid: !!e.raid, type: e.type, x: e.x, z: e.z, hp: e.hp, level: e.level, xp: e.xp, carry: e.carry, hunger: e.hunger, tired: e.tired, happy: e.happy, guard: e.guard, held: e.held, leaving: e.leaving, side: e.side, converted: e.converted, ko: e.ko, prison: e.prison, convert: e.convert, koT: e.koT, glad: e.glad >= 0 ? 1 : 0, wins: e.pitWins || 0 };
     })
   };
 }
@@ -8519,6 +8706,7 @@ function load(d) {
     if (s.converted) { e.side = "cr"; e.converted = true; e.guard = -1; markConverted(e); }
     if (s.ko && typeof s.prison === "number" && s.prison >= 0 && room[s.prison] === R_PRISON) {
       e.ko = true; e.guard = -1; e.prison = e.cell = s.prison; cellOwner[s.prison] = e.id; e.x = tcx(s.prison); e.z = tcz(s.prison); e.convert = s.convert || 0; e.st = "ko";
+    } else if (s.ko && s.glad && room[ti(e)] === R_PIT) { e.ko = true; e.guard = -1; e.glad = ti(e); e.st = "gwait"; e.pitWins = s.wins || 0;
     } else if (s.ko) { e.ko = true; e.guard = -1; e.koT = s.koT || 0; e.st = "ko"; e.hp = 1; }
   });
   if (d.cam) { cam.tx = d.cam.tx; cam.tz = d.cam.tz; cam.yaw = cam.yawT = d.cam.yaw || 0; cam.dist = cam.distT = d.cam.dist || 15; }
@@ -8549,7 +8737,7 @@ function readSave() { try { var s = localStorage.getItem(SAVE_KEY); return s ? J
    only draws what the host sends (about 10 times a second) and sends its
    actions to the host, which carries them out on the shared dungeon.
    ========================================================= */
-var NET_V = 2, NET_RATE = 0.1, NET_PREFIX = "emberdeep-coop-", PEER_SRC = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
+var NET_V = 3, NET_RATE = 0.1, NET_PREFIX = "emberdeep-coop-", PEER_SRC = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
 var NET = { role: "", peer: null, conn: null, code: "", status: "", sendT: 0, inSim: false, from: "", fx: [], shadow: null, gheld: [], gpaint: { on: false, mode: 1, last: -1, warned: false },
   map: {}, projs: [], visT: 0, lastU: "", lastP: false, hostPaused: false, gposs: null, gin: null, gpu: false };
 function netArrs() {
@@ -8703,7 +8891,7 @@ function netExec(c) {
       applyTile(c.n, c.first);
       if (c.tool === "dig") NET.shadow[VS ? 9 : 4][c.n] = -1; /* the guest marked it already: send the real value back */
     } else if (c.k === "endpaint") endPaint();
-    else if (c.k === "pick") { var e = entById[c.id]; if (e && !e.dead && !e.held && !foreign(e)) pickUp(e); }
+    else if (c.k === "pick") { var e = entById[c.id]; if (e && !e.dead && !e.held && liftable(e)) pickUp(e); }
     else if (c.k === "drop") dropAt(c.n);
     else if (c.k === "slap") { var s = entById[c.id]; if (s && !s.dead) slap(s); }
     else if (c.k === "spell" && SPELLS[c.id] && c.id !== "possess") castSpell(c.id, c.n);
@@ -9216,7 +9404,7 @@ window.__ed = { bounceDbg: function () { BNC.t = 0; try { bounceTick(1); return 
   }, cfgOf: function () { return { mode: mode, opp: cfg.opp, vs: !!cfg.vs, bot: !!cfg.bot, skill: cfg.botSkill }; }, over: function () { return gameOver ? (endWin ? "win" : "lose") + " at " + Math.round(elapsed) : ""; }, bot: function () {
     if (!K || !cfg.bot) return "no bot";
     var k0 = KI; useK(2);
-    var rc = {}; for (var r = 1; r < 13; r++) if (roomTotal[r]) rc[ROOMS[r].name] = roomTotal[r] + (roomCount[r] !== roomTotal[r] ? "(" + roomCount[r] + " live)" : "");
+    var rc = {}; for (var r = 1; r < ROOMS.length; r++) if (roomTotal[r]) rc[ROOMS[r].name] = roomTotal[r] + (roomCount[r] !== roomTotal[r] ? "(" + roomCount[r] + " live)" : "");
     var o = { gold: totalGold(), cap: goldCap(), mana: Math.round(mana), owned: ownedCount, imps: countSide(IMP), creatures: countSide(CR), portal: owner[portalTile] === ME, rooms: rc,
       research: researchIdx < RESEARCH.length ? RESEARCH[researchIdx].name + " " + Math.round(researchPts) + "/" + RESEARCH[researchIdx].pts : "done", unlocked: Object.keys(unlocked).join(","),
       traps: trapTiles.filter(function (t) { return owner[t] === ME; }).length, wave: BOT && BOT.wave, atkT: BOT && Math.round(BOT.atkT), hp: Math.round(heart.hp), raids: waveNo };
@@ -9240,6 +9428,7 @@ window.__ed = { bounceDbg: function () { BNC.t = 0; try { bounceTick(1); return 
   }, makeUnit: makeUnit, triCount: triCount, creatureModels: function (v) { if (v) { opts.creatures = v; loadCreatureModels(); swapModels(); } return opts.creatures; }, heroModels: function (v) { if (v) { opts.heroes = v; loadHeroModels(); pickHeroModels(); swapModels(); } return opts.heroes; }, loose: function () { var t = 0, c = 0; for (var n = 0; n < N; n++) if (looseGold[n] > 0) { t += looseGold[n]; c++; } return Math.round(t) + " on " + c + " tiles"; }, totalGold: function () { return Math.round(totalGold()); }, rdbg: function () { var a = []; for (var n = 0; n < N; n++) if (rmark[n]) a.push((n % W) + "," + ((n / W) | 0) + ":" + tiles[n] + (fort[n] ? "f" : "")); return { pp: rv && rv.portalPath, marks: a.slice(0, 30), tile441: tiles[3 * W + 44], tile442: tiles[2 * W + 44], own442: owner[2 * W + 44] }; }, rport: function () { return rportalTile >= 0 ? { owner: owner[rportalTile], x: tcx(rportalTile), z: tcz(rportalTile) } : null; }, win: function () { altar.hp = 0; if (rheart) rheart.hp = 0; }, keepPath: function () { var hx = rheart.tile % W, hy = (rheart.tile / W) | 0, gate = (hy - 8) * W + hx; if (cfg.opp !== "rival") gate = hy * W + hx + 8; var g = bfsFrom(gate, function (c) { return adj4(c, rheart.tile); }, 400); var len = 0; while (g >= 0 && bprev[g] >= 0) { len++; g = bprev[g]; } return { gateFloor: tiles[gate] === T_FLOOR, door: trap[gate] === 3, steps: len }; }, abil: function () { return abilUses; }, rv: function () { return rv && { gold: Math.round(rv.gold), terr: rv.terr, atk: Math.round(rv.atkT), hp: Math.round(rheart.hp), x: rheart.x, z: rheart.z, forts: (function () { var a = 0; for (var n = 0; n < N; n++) if (rfort[n]) a++; return a; })(), doors: (function () { var a = 0; for (var n = 0; n < N; n++) if (trap[n] === 3 && owner[n] === 3) a++; return a; })(), lair: (function () { var a = 0, b = 0; for (var n = 0; n < N; n++) if (owner[n] === 3 && room[n] === R_LAIR) { a++; if (complete(n)) b++; } return a + '/' + b; })() }; }, BUILD: BUILD, THREE: THREE, portalFx: function (open) { if (open) { owner[portalTile] = 1; mapDirty = true; } pulsePortal(portalFx); return [tcx(portalTile), tcz(portalTile)]; }, shock: shock, killAltar: function () { altar.hp = 0; }, where: function (k, rx, rz) { if (rx === undefined) { rx = heart.x; rz = heart.z; } if (k === "portal") return [tcx(portalTile), tcz(portalTile)]; if (k === "lava" || k === "water" || k === "gold" || k === "gem") { var tt = { lava: T_LAVA, water: T_WATER, gold: T_GOLD, gem: T_GEM }[k], best = -1, bd = 1e9; for (var n = 0; n < N; n++) if (tiles[n] === tt) { var d = Math.hypot(tcx(n) - rx, tcz(n) - rz); if (d < bd) { bd = d; best = n; } } return best < 0 ? null : [tcx(best), tcz(best)]; } return k === "altar" ? [altar.x, altar.z] : k === "gate" ? [tcx(gateTile), tcz(gateTile)] : [heart.x, heart.z]; }, sc: function () { return Object.keys(SC); },
   shot: function (ax, az, bx, bz) { return clearShot(ax, az, bx, bz); }, xpNeed: xpNeed, projStats: function () { return PSTAT; }, shootAt: function (a, b) { spawnProj(entById[a], entById[b], 1, 0xffffff, 0); }, /* clear line for a projectile; XP per level */
   bits: function () { var c = {}; treasBits.forEach(function (b) { c[b[2]] = (c[b[2]] || 0) + 1; }); return c; }, /* counts of the shared room props, by model */
+  pit: function () { return pitStats; }, slots: function () { return BOT && BOT.slots ? BOT.slots.map(function (q) { return [q.key, q.t.length, BOT.types[q.key] || 0]; }) : []; }, pack: function () { return serialize(); }, reload: function () { return load(serialize()); },
   rooms: function () { return compTiles.filter(function (l) { return l.length && room[l[0]]; }).map(function (l) { var x = 0, z = 0; l.forEach(function (t) { x += tcx(t); z += tcz(t); }); return { r: room[l[0]], name: ROOMS[room[l[0]]].name, tiles: l.length, tier: roomTier(l[0]), x: x / l.length, z: z / l.length }; }); },
   gpu: function () { return { ext: !!GT.ext, ms: GT.ms }; },
   chunking: function (on) { CHUNK_ON = !!on; return CHUNK_ON; },

@@ -317,6 +317,7 @@ These notes hand the project over from a long claude.ai chat, so a new session c
   - `node tools/test/sheet.js scuttler,gnarl outdir`: four-view renders of creatures, with triangle and draw counts.
 - Both need Playwright with Chromium. Three.js is vendored in `lib/three`, so no CDN is needed (`THREE_DIR` is no longer used).
 - Run the smoke test before every push.
+- `node tools/test/pit.js [outdir]`: the Proving Pit.
 - `node tools/test/saves.js [outdir]`: slots, Earlier games, the Showcase and the copy from the old keys. Run it after touching saving.
 - `node tools/test/mouse.js` (without `?hold`): the pointer, possession, gold panel, options and benchmark.
 - `node tools/test/loader.js` (with `?hold&load`): the loading screen finishes, and nothing is compiled afterwards in the Showcase or a skirmish with every unit fighting.
@@ -383,7 +384,13 @@ These notes hand the project over from a long claude.ai chat, so a new session c
 
 ## Levelling and projectiles (December 2026)
 - **Levelling:** the owner found creatures reached level 4 too quickly (the old rule was 60 x level XP per level, and training gave 5 XP a second). Now `xpNeed(L)` = 80 x L^1.7 (80, 260, 518, 847, 1244, 1683, 2186, 2742, 3350), and training gives `TRAIN_XP` (2.5) a second times the room's tier bonus. Training stops at `TRAIN_CAP` (level 6). Above that only fighting levels a creature (`hit` gives 0.6 XP per point of damage), up to level 10. Measured in a 20-tile (Grand) Training Ground: level 4 at about 4.4 minutes, level 6 at about 15. The info card's XP bar uses `xpNeed`. Heroes' levels are unchanged.
-- **Planned:** the owner wants a new room in the future for levels 7 to 10, above the Training Ground's cap. Not designed yet.
+- **The Proving Pit (Phase 4, December 2026; `R_PIT` = 13, `PIT`, just above "Heroes" in `game.js`):** the room for levels 7 to 10. The owner chose bouts between pairs with a crowd, knockouts only (nobody dies), and prisoners who can be made to fight.
+  - Creatures at `TRAIN_CAP` go there wherever training stands in their `work` list (`pitWants`, `goPit`). States: "watch" (in a seat), "spar" (in the ring), "dazed" (knocked out, `PIT.daze` 20 s, then usually off to bed). `pitMatch` pairs those who waited longest; one bout at a time per pit (`bouts`, by centre tile), 15 gold each. A level 10 only comes when someone waits with no opponent (`pitLonely`).
+  - Blows take real health down to 20%. XP: `PIT.win` 260, `PIT.lose` 120, times the level difference and the room's bonus. Measured with six creatures: level 6 to 10 in 35 to 39 minutes. A foe nearby or the War Horn stops a bout.
+  - Prisoners: `liftable` lets the hand lift a hero from its cell; `dropPrisoner` takes it only to a pit or a free cell. In the pit it keeps `e.ko` (so nothing else fights it) with `e.glad` set and state "gwait" or "spar". It dies if it loses and is converted after three wins.
+  - The rival builds one too: its plan has no spare room, so once its research is done and three creatures are level 6 it sells its Library and rebuilds it as a pit.
+  - Loops over room types now use `ROOMS.length`. The floor shares the Training Ground's texture set (`like` in `PC_TEX`). Models: `tools/blender/pit.py`. The ring's middle stays empty, because the bout is fought there. Key: Shift+[. In the Showcase, one of each creature starts at level 7 so there are bouts to watch.
+  - `node tools/test/pit.js [outdir]` (with `?hold`) checks all of it. `__ed.pit()` counts bouts, `__ed.slots()` lists the rival's room slots.
 - **Projectiles stop at walls:** `clearShot(ax, az, bx, bz)` walks the line in 0.2-tile steps; rock, gold, gems, fortified walls and doors (`trap[n] === 3`) block it, and water and lava don't (`shotOpen`). In `fightUpdate` a ranged unit only shoots, or uses its special move, with a clear line (`sight`); otherwise it keeps closing in along its path. The Lanternbearer's flask needs one too. In `updateProjs` a shot that steps into a blocking tile (one that isn't its target's) bursts there and does no damage, which covers possessed shots and targets that moved behind a corner; the co-op guest's copies stop at walls the same way. Debug hooks: `__ed.shot(...)` tests a line, `__ed.projStats()` counts shots fired, hit and stopped by a wall, `__ed.shootAt(idA, idB)` fires one, `__ed.xpNeed(L)`.
 
 ## Open ideas and pending work
