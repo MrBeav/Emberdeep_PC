@@ -198,15 +198,21 @@ Volume, music and sound effects; creature models (New or Classic); hero models (
 **Frame rate** shows frames per second, draw calls and triangles in the top-left corner. If the game runs slowly, try Ultra or High, or lower Shadows and Resolution first: they cost the most.
 
 ## Controls
-| Mouse and keyboard | Touch |
+| Control | What it does |
 | --- | --- |
-| Left click or drag: use the tool | Tap or drag: use the tool |
-| Right click: drop, slap or cancel | Hand tool: tap to lift, tap floor to drop, drag to pan |
-| WASD or arrows, right drag: pan | Two fingers: pan, pinch to zoom, twist to rotate |
-| Q and E: rotate. Wheel, Z and X: zoom | Tap the minimap to jump |
-| H, B, T, V: Hand, Slap, Dig, Sell. Tab and 1 to 9: panels | Rotate buttons under the minimap |
-| Space: pause. Escape: menu. M: mute | Pause and speed buttons at the top |
-| While possessing: WASD to move, click or Space to strike, Escape to let go | While possessing: joystick, Attack button, back arrow |
+| Left click, right click | Lift a creature or keep a hero's or room's details open; drop, slap or put a spell away |
+| WASD, arrows, right drag | Move the view |
+| Q, E, middle drag; wheel, Z, X | Rotate; zoom (right in, the view drops low) |
+| H, B, T, V | Hand, Slap, Dig, Sell |
+| Tab, 1 to 9 | Switch tab, pick a card |
+| Shift+1 to 0, -, = | Pick a room |
+| Alt+1 to 7; Alt+8, 9, 0 | Pick a spell; pick a trap |
+| K, C, I | Creature list, next creature that needs you, keep details open |
+| F2 to F4 (Shift to save) | Saved views |
+| Space, period, F, L, M | Pause, speed, go to your fire, log, mute |
+| While possessing | WASD to move, click or Space to strike, Escape to let go |
+
+Every letter, Shift and Alt key can be changed in Options > Controls.
 
 ## Saving
 The game autosaves every 15 seconds and when you leave the page. **Continue** on the main menu picks it up. There are also 3 manual save slots (Save game and Load game in the pause menu, Load game on the main menu). Online games save separately (see [Multiplayer](#multiplayer)).

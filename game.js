@@ -528,6 +528,11 @@ function pcLayout() {
 function pcSum(now) {
   if (!PC.on) return;
   var t = performance.now(); if (!now && t - PC.sumT < 500) return; PC.sumT = t;
+  /* the creature, hero or room under the mouse shows here while nothing is kept open */
+  if (infoEl.hidden && (hoverEnt || hoverRoom >= 0) && !possessed && !cfg.duel) {
+    var pv = '<div class="ps-prev">' + (hoverEnt ? infoUnitHtml(hoverEnt).replace(/<div class="ic-acts">.*$/, "") : infoTileHtml(hoverRoom)) + "</div>", pe = $("pcSum"); if (pe._pv !== pv) { pe._pv = pv; pe.innerHTML = pv; } return;
+  }
+  $("pcSum")._pv = "";
   var rc = [], tiles = 0;
   for (var r = 1; r < ROOMS.length; r++) if (roomCount[r] > 0 && ROOMS[r] && !isBr(r)) { tiles += roomCount[r]; rc.push([roomCount[r], ROOMS[r].name]); }
   rc.sort(function (a, b) { return b[0] - a[0]; });
@@ -537,7 +542,7 @@ function pcSum(now) {
     "<span>Room tiles <b>" + tiles + "</b></span><span>Payday in <b>" + Math.floor(pt / 60) + ":" + ("0" + pt % 60).slice(-2) + "</b></span></div>" +
     '<div class="ps-rooms">' + (rc.length ? rc.slice(0, 4).map(function (a) { return a[1] + " " + a[0]; }).join(" &middot; ") : "No rooms yet") + "</div>" +
     '<div class="ps-res"><span>Research</span><span class="meter"><i style="width:' + (rf * 100).toFixed(0) + '%"></i></span><span>' + (rs ? escH(rs.name) : "All done") + "</span></div>" +
-    '<div class="ps-tip">Hold left click on a creature, hero or room for its details here.</div>';
+    '<div class="ps-tip">Point at a creature, hero or room to see it here. Click a hero or room to keep it open.</div>';
   var el = $("pcSum"); if (el.innerHTML !== h) el.innerHTML = h;
 }
 function setCine(on) { document.body.classList.toggle("cine", !!on); pcLayout(); if (on) { setDock(false); if (possessed) stopPossess(); } }
@@ -5316,8 +5321,8 @@ function possessUpdate(e, dt) {
   mana -= 1.5 * dt;
   if (mana <= 0) { mana = 0; stopPossess(); toast("Your ember ran out and the possession broke."); return; }
   var ix = 0, iy = 0;
-  if (keys.KeyW || keys.ArrowUp) iy += 1; if (keys.KeyS || keys.ArrowDown) iy -= 1;
-  if (keys.KeyD || keys.ArrowRight) ix += 1; if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (kbHeld("panUp") || keys.ArrowUp) iy += 1; if (kbHeld("panDown") || keys.ArrowDown) iy -= 1;
+  if (kbHeld("panRight") || keys.ArrowRight) ix += 1; if (kbHeld("panLeft") || keys.ArrowLeft) ix -= 1;
   ix += joyV.x; iy += joyV.y;
   var len = Math.hypot(ix, iy); e.pmove = len > 0.15;
   if (e.pmove) {
@@ -5808,6 +5813,157 @@ var IC = {
 };
 function dot(col, letter) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="' + col + '"/><text x="12" y="16.2" text-anchor="middle" font-size="11" font-weight="700" font-family="Barlow Semi Condensed, sans-serif" fill="#140c08">' + letter + "</text></svg>"; }
 
+/* ---------- PC controls: rebindable keys (Options > Controls) ----------
+   Every action has an id and a default key. A key is a KeyboardEvent.code with "S+" (Shift) and/or "A+" (Alt) in front.
+   opts.keys holds only what the player changed ("" = no key). Fixed: arrows, Tab, Escape, F1, 1 to 9 (cards of the open tab). */
+var KB = [
+  ["panUp", "Move view up", "View", "KeyW"], ["panDown", "Move view down", "View", "KeyS"], ["panLeft", "Move view left", "View", "KeyA"], ["panRight", "Move view right", "View", "KeyD"],
+  ["rotL", "Rotate left", "View", "KeyQ"], ["rotR", "Rotate right", "View", "KeyE"], ["zoomIn", "Zoom in", "View", "KeyZ"], ["zoomOut", "Zoom out", "View", "KeyX"],
+  ["fire", "Go to your fire", "View", "KeyF"], ["view1", "Go to saved view 1", "View", "F2"], ["view2", "Go to saved view 2", "View", "F3"], ["view3", "Go to saved view 3", "View", "F4"],
+  ["save1", "Save view 1", "View", "S+F2"], ["save2", "Save view 2", "View", "S+F3"], ["save3", "Save view 3", "View", "S+F4"],
+  ["hand", "Hand", "Tools", "KeyH"], ["slap", "Slap", "Tools", "KeyB"], ["dig", "Dig", "Tools", "KeyT"], ["sell", "Sell", "Tools", "KeyV"],
+  ["list", "Creature list", "Game", "KeyK"], ["next", "Next creature that needs you", "Game", "KeyC"], ["pin", "Keep details open", "Game", "KeyI"],
+  ["pause", "Pause", "Game", "Space"], ["speed", "Game speed", "Game", "Period"], ["log", "Message log", "Game", "KeyL"], ["mute", "Mute sound", "Game", "KeyM"]
+];
+[1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 9, 10].forEach(function (r, i) { KB.push(["room:" + r, ROOMS[r].name, "Rooms", "S+" + ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"][i]]); });
+SPELL_ORDER.forEach(function (id, i) { KB.push(["spell:" + id, SPELLS[id].name, "Spells", "A+Digit" + (i + 1)]); });
+[1, 2, 3].forEach(function (t) { KB.push(["trap:" + t, TRAPS[t].name, "Traps", "A+" + ["", "Digit8", "Digit9", "Digit0"][t]]); });
+var KBD = {}, kbCap = null, kbMsg = ""; KB.forEach(function (a) { KBD[a[0]] = a; });
+var KB_HOLD = /^(pan|rot|zoom)/;
+function kb(id) { var o = opts && opts.keys; return o && o[id] !== undefined ? o[id] : KBD[id][3]; }
+function kbHeld(id) { var c = kb(id); return !!(c && keys[c]); }
+function kbFind(code) { if (code) for (var i = 0; i < KB.length; i++) if (kb(KB[i][0]) === code) return KB[i][0]; return null; }
+function kbCode(ev) { return (ev.shiftKey ? "S+" : "") + (ev.altKey ? "A+" : "") + ev.code; }
+function kbText(id) {
+  var c = kb(id); if (!c) return "";
+  var m = /^(S\+)?(A\+)?(.*)$/.exec(c), k = m[3].replace(/^Key|^Digit/, "").replace(/^Numpad/, "Num ").replace(/^Arrow/, "");
+  k = { Period: ".", Comma: ",", Minus: "-", Equal: "=", Slash: "/", Backslash: "\\", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backquote: "`" }[k] || k;
+  return (m[1] ? "Shift+" : "") + (m[2] ? "Alt+" : "") + k;
+}
+/* while Options > Controls waits for a key, this takes it before anything else sees it */
+window.addEventListener("keydown", function (ev) {
+  if (!kbCap) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  if (/^(Shift|Alt|Control|Meta)/.test(ev.code) || /^(Shift|Alt|Control|Meta|AltGraph)$/.test(ev.key)) return;
+  var id = kbCap, c = kbCode(ev); kbCap = null; kbMsg = "";
+  if (ev.code === "Escape") { showControls(); return; }
+  if (ev.ctrlKey || ev.metaKey || !ev.code) { kbMsg = "Ctrl can't be used: the browser keeps those keys."; showControls(); return; }
+  if (ev.code === "Delete" || ev.code === "Backspace") c = "";
+  else if (/^(S\+)?(A\+)?(Tab|F1|F5|F11|F12|Arrow\w+)$/.test(c) || /^(Digit|Numpad)[1-9]$/.test(c) || c === "A+F4") { kbMsg = "That key is already used by the game or the browser."; showControls(); return; }
+  else if (KB_HOLD.test(id) && c.indexOf("+") >= 0) { kbMsg = "View keys are held down, so they can't use Shift or Alt."; showControls(); return; }
+  opts.keys = opts.keys || {};
+  var was = c ? kbFind(c) : null; if (was && was !== id) { opts.keys[was] = ""; kbMsg = KBD[was][1] + " no longer has a key."; }
+  opts.keys[id] = c; if (c === KBD[id][3]) delete opts.keys[id];
+  saveOpts(); keys = {}; kbRefresh(); showControls();
+}, true);
+function showControls() { var a = menuOv.scrollTop, b = menuSheet.scrollTop; showScreen("controls"); menuOv.scrollTop = a; menuSheet.scrollTop = b; }
+function kbRefresh() { Array.prototype.forEach.call(toolsEl.children, function (b) { b.querySelector("kbd").textContent = kbText(b.dataset.tool); }); buildStrip(); }
+/* open a tab and use one of its cards, wherever the player is */
+function useCard(t, id) {
+  if (tab !== t) setTab(t); setDock(true);
+  var o = cards.filter(function (x) { return x.id === id; })[0];
+  if (!o) { toast(id === "room:9" ? "There's no water here to bridge." : id === "room:10" ? "There's no lava here to bridge." : "You can't use that now."); return; }
+  o.act(); updateCards(); if (o.el.isConnected) o.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+var VIEWS = [];
+function saveView(i) { VIEWS[i] = { h: heart, x: cam.tx, z: cam.tz, yaw: cam.yawT, d: cam.distT }; toast("View " + i + " saved. Press " + (kbText("view" + i) || "its key") + " to come back.", "good"); }
+function goView(i) { var v = VIEWS[i]; if (!v || v.h !== heart) { toast("No saved view " + i + " yet." + (kbText("save" + i) ? " Press " + kbText("save" + i) + " to save this one." : "")); return; } infoFollow(null); focusOn(v.x, v.z); cam.yawT = v.yaw; cam.distT = v.d; clampCam(); }
+/* the next of your creatures that needs something: worst first, then the idle ones; press again for the next */
+var nextSeen = [];
+function needRank(e) { return e.dead || e.held || e.side !== CR ? 0 : e.leaving ? 6 : e.ko ? 5 : e.happy < 0.35 ? 4 : e.hunger > 0.65 && e.st !== "eat" ? 3 : e.tired > 0.8 && e.st !== "sleep" ? 2 : e.st === "idle" ? 1 : 0; }
+function nextNeedy() {
+  var L = ents.filter(needRank).sort(function (a, b) { return needRank(b) - needRank(a) || a.id - b.id; });
+  if (!L.length) { nextSeen = []; toast("None of your creatures needs you right now.", "good"); return; }
+  var e = L.filter(function (x) { return nextSeen.indexOf(x.id) < 0; })[0]; if (!e) { nextSeen = []; e = L[0]; }
+  nextSeen.push(e.id); infoFollow(null); focusOn(e.x, e.z); if (cam.distT > 14) cam.distT = 11; openInfo(e, -1);
+}
+function kbRun(id) {
+  if (id.indexOf("room:") === 0) useCard("rooms", id);
+  else if (id.indexOf("spell:") === 0) useCard("spells", id);
+  else if (id.indexOf("trap:") === 0) useCard("traps", id);
+  else if (/^view\d/.test(id)) goView(+id.slice(4));
+  else if (/^save\d/.test(id)) saveView(+id.slice(4));
+  else if (id === "hand" || id === "slap" || id === "dig" || id === "sell") setTool(id);
+  else if (id === "fire") focusOn(heart.x, heart.z - 2);
+  else if (id === "list") toggleList();
+  else if (id === "next") nextNeedy();
+  else if (id === "pin") { if (hoverOn) openInfoAt([hoverX, hoverY], "mouse"); }
+  else if (id === "pause") togglePause();
+  else if (id === "speed") cycleSpeed();
+  else if (id === "log") openLog();
+  else if (id === "mute") { opts.vol = opts.vol > 0 ? 0 : 0.8; saveOpts(); applyVolumes(); toast(opts.vol ? "Sound on." : "Sound muted. Press " + (kbText("mute") || "the mute key") + " to turn it back on."); }
+}
+/* ---------- the creature list: every unit of yours, sortable ---------- */
+var LIST = { key: "need", dir: -1, t: 0, h: "" }, listEl = $("crList"), listBody = $("crListBody");
+var LIST_COLS = [["name", "Creature"], ["level", "Level"], ["hp", "Health"], ["happy", "Mood"], ["need", "Doing"], ["wage", "Wage"]];
+$("crListHead").innerHTML = LIST_COLS.map(function (c) { return '<th scope="col"><button type="button" data-sort="' + c[0] + '">' + c[1] + "</button></th>"; }).join("");
+function toggleList(on) { var open = on === undefined ? listEl.hidden : on; if (open === !listEl.hidden) return; listEl.hidden = !open; LIST.h = ""; snd("click"); if (open) drawList(); }
+function listVal(e, k) { return k === "name" ? UT[e.type].name : k === "hp" ? e.hp / e.maxhp : k === "happy" ? (e.side === CR ? e.happy || 0 : 2) : k === "need" ? needRank(e) : k === "wage" ? (e.side === CR ? wageOf(e) : 0) : e.level; }
+function drawList() {
+  if (listEl.hidden) return;
+  var tot = 0, n = 0, L = ents.filter(function (e) { if (e.dead || (e.side !== CR && e.side !== IMP)) return false; if (e.side === CR) { n++; tot += wageOf(e); } return true; });
+  L.sort(function (a, b) { var x = listVal(a, LIST.key), y = listVal(b, LIST.key); return (x < y ? -1 : x > y ? 1 : 0) * LIST.dir || (a.side === b.side ? 0 : a.side === CR ? -1 : 1) || a.id - b.id; });
+  var h = L.map(function (e) {
+    var U = UT[e.type], cr = e.side === CR, hp = Math.round(100 * Math.max(0, e.hp) / e.maxhp), md = Math.round((e.happy || 0) * 100);
+    return '<tr data-id="' + e.id + '"' + (INFO.e === e ? ' class="on"' : "") + '><td><button type="button" class="cl-name"><i style="background:' + U.col + '"></i>' + U.name + "</button></td><td>" + e.level + '</td><td class="' + (hp < 35 ? "bad" : "") + '">' + hp + '%</td><td class="' + (cr && md < 35 ? "bad" : "") + '">' + (cr ? moodName(md) : "") + '</td><td class="cl-do' + (needRank(e) > 1 ? " bad" : "") + '">' + escH(e.held ? "In your hand" : statusText(e)) + "</td><td>" + (cr ? wageOf(e) : "") + "</td></tr>";
+  }).join("") || '<tr><td colspan="6">You have no creatures yet.</td></tr>';
+  if (h !== LIST.h) { LIST.h = h; listBody.innerHTML = h; }
+  setText($("crListFoot"), n + (n === 1 ? " creature" : " creatures") + " · " + fmt(tot) + " gold due in " + fmtTime(payT));
+  Array.prototype.forEach.call(listEl.querySelectorAll("th"), function (t) { var on = t.firstChild.dataset.sort === LIST.key; t.setAttribute("aria-sort", on ? (LIST.dir > 0 ? "ascending" : "descending") : "none"); });
+}
+listEl.addEventListener("click", function (ev) {
+  var b = ev.target.closest("button"); if (b && b.dataset.sort) { var k = b.dataset.sort; if (LIST.key === k) LIST.dir *= -1; else { LIST.key = k; LIST.dir = /name|hp|happy/.test(k) ? 1 : -1; } drawList(); }
+  else if (b && b.id === "crListX") toggleList(false);
+  else if (b && b.classList.contains("cl-name") && ev.detail === 0) listPick(b); /* keyboard */
+});
+/* on press, not click: the rows are redrawn twice a second and a redraw in mid-click would lose it */
+function listPick(el) { var r = el.closest("tr[data-id]"), e = r && entById[+r.dataset.id]; if (!e || e.dead) return; infoFollow(null); if (!e.held) { focusOn(e.x, e.z); if (cam.distT > 16) cam.distT = 12; } openInfo(e, -1); drawList(); }
+listBody.addEventListener("pointerdown", function (ev) { if (ev.button === 0) listPick(ev.target); });
+/* ---------- hover help for the command bar ---------- */
+var tipEl = $("pcTip"), TIP = { el: null, timer: 0 };
+function tipHtml(el) {
+  var key = function (id) { var k = kbText(id); return k ? ' <kbd>' + k + "</kbd>" : ""; }, dim = function (t) { return '<span class="dim">' + t + "</span>"; };
+  if (el.classList.contains("card")) {
+    var o = cards.filter(function (x) { return x.el === el; })[0]; if (!o || !o.id) return "";
+    var id = o.id, v = id.slice(id.indexOf(":") + 1);
+    if (id.indexOf("room:") === 0) {
+      var r = +v, R = ROOMS[r], fans = CR_TYPES.filter(function (t) { return MOOD[t] && MOOD[t].likes === r; }).map(function (t) { return UT[t].name; });
+      return "<b>" + R.name + "</b>" + key(id) + "<p>" + R.text + "</p>" + (R.bridge ? "" : "<p>" + dim("Needs " + MIN_ROOM + " joined tiles. Great from 8 (15% bonus), grand from 16 (30%)" + (TIER_PERKS[r] ? ": " + TIER_PERKS[r].charAt(0).toLowerCase() + TIER_PERKS[r].slice(1) : "") + ".") + "</p>") + (fans.length ? "<p>" + dim("Makes happy: " + fans.join(", ") + ".") + "</p>" : "") + (roomUnlocked(r) ? "" : '<p class="warn">Research it in a Library first.</p>');
+    }
+    if (id.indexOf("trap:") === 0) return "<b>" + TRAPS[+v].name + "</b>" + key(id) + "<p>" + TRAPS[+v].text + "</p>" + (roomCount[R_WORK] ? "" : '<p class="warn">Needs a Workshop.</p>');
+    if (id.indexOf("spell:") === 0) { var S = SPELLS[v]; return "<b>" + S.name + "</b>" + key(id) + "<p>" + S.text + "</p>" + (S.research && !unlocked[S.research] ? '<p class="warn">Research it in a Library first.</p>' : mana < S.cost() ? '<p class="warn">Not enough ember yet.</p>' : ""); }
+    var U = UT[v], M = MOOD[v];
+    return "<b>" + U.name + "</b><p>" + dim(U.hp + " health · hits for " + U.dmg + " · " + (U.range > 0 ? "ranged" : "melee") + (U.wage ? " · " + U.wage + " wage" : "")) + "</p>" + (M ? "<p>" + (M.likes ? "Likes a " + ROOMS[M.likes].name + ". " : "") + (M.dislikes ? "Can't stand the " + UT[M.dislikes].name + "." : "") + "</p>" : "") + (U.reqText ? "<p>" + dim(U.reqText) + "</p>" : "") + "<p>" + dim("Click to pick one up.") + "</p>";
+  }
+  if (el.classList.contains("tool")) return "<b>" + el.querySelector(".tl").textContent + "</b>" + key(el.dataset.tool) + "<p>" + { hand: "Pick up your creatures and drop them on your ember.", slap: "Hurry a creature along. It works faster for a while, but resents it.", dig: "Mark rock, gold or gems for your Scuttlers to dig.", sell: "Take back half the price of rooms and traps." }[el.dataset.tool] + "</p>";
+  if (el.id === "pGold") return "<b>Gold</b><p>" + fmt(totalGold()) + " held. Payday in " + fmtTime(payT) + ", when your creatures are owed " + fmt(ents.reduce(function (a, c) { return a + (!c.dead && c.side === CR ? wageOf(c) : 0); }, 0)) + ".</p>";
+  if (el.classList.contains("pill")) return el.dataset.tip ? "<b>" + el.dataset.tip + "</b>" : "";
+  var kid = { btnPause: "pause", btnSpeed: "speed", btnLog: "log", btnHome: "fire", rotL: "rotL", rotR: "rotR" }[el.id], lb = el.getAttribute("aria-label"); return lb ? "<b>" + lb + "</b>" + (kid ? key(kid) : el.id === "btnHelp" ? " <kbd>F1</kbd>" : "") : "";
+}
+function tipHide() { clearTimeout(TIP.timer); TIP.el = null; tipEl.hidden = true; }
+function tipShow() {
+  var el = TIP.el; if (!el || !el.isConnected || mode === "none") { tipHide(); return; }
+  var h = tipHtml(el); if (!h) { tipHide(); return; }
+  tipEl.innerHTML = h; tipEl.hidden = false;
+  var r = el.getBoundingClientRect(), w = tipEl.offsetWidth, t = tipEl.offsetHeight, y = r.top - t - 10; if (y < 8) y = r.bottom + 10;
+  tipEl.style.transform = "translate(" + Math.round(clamp(r.left + r.width / 2 - w / 2, 8, Math.max(8, innerWidth - w - 8))) + "px," + Math.round(y) + "px)";
+}
+document.addEventListener("pointerover", function (ev) {
+  if (ev.pointerType !== "mouse") return;
+  var el = ev.target.closest ? ev.target.closest(".card, .tool, .pill, .rbtn") : null; if (el === TIP.el) return;
+  var quick = !tipEl.hidden; tipHide(); if (!el) return; TIP.el = el; TIP.timer = setTimeout(tipShow, quick ? 60 : 350);
+});
+document.addEventListener("pointerdown", tipHide, true);
+Array.prototype.forEach.call(document.querySelectorAll(".pill[title]"), function (e) { e.dataset.tip = e.title; e.removeAttribute("title"); });
+/* ---------- edge scrolling (Options > Controls): the view moves when the mouse is at the window's edge ---------- */
+var EDGE = { x: -1, y: -1, in: false };
+window.addEventListener("pointermove", function (ev) { if (ev.pointerType === "mouse") { EDGE.x = ev.clientX; EDGE.y = ev.clientY; EDGE.in = true; } }, { passive: true });
+document.documentElement.addEventListener("mouseleave", function () { EDGE.in = false; });
+function edgeDir() {
+  var m = opts.edge || "fs"; if (m === "off" || !EDGE.in || drag || paint.on || cfg.duel || !document.hasFocus()) return null;
+  if (m === "fs" && !document.fullscreenElement && !(innerHeight >= screen.height && innerWidth >= screen.width)) return null;
+  var x = EDGE.x <= 2 ? -1 : EDGE.x >= innerWidth - 3 ? 1 : 0, y = EDGE.y <= 2 ? 1 : EDGE.y >= innerHeight - 3 ? -1 : 0; return x || y ? [x, y] : null;
+}
 var TOOLS = [
   { id: "hand", name: "Hand", key: "H", icon: IC.hand },
   { id: "slap", name: "Slap", key: "B", icon: IC.slap },
@@ -5817,11 +5973,12 @@ var TOOLS = [
 var toolsEl = $("tools"), stripEl = $("strip"), hintEl = $("hint"), tooltipEl = $("tooltip"), trayEl = $("handTray"), toastsEl = $("toasts");
 TOOLS.forEach(function (t) {
   var b = document.createElement("button");
-  b.className = "tool"; b.dataset.tool = t.id; b.setAttribute("aria-pressed", "false"); b.title = t.name + " (" + t.key + ")";
-  b.innerHTML = t.icon + '<span class="tl">' + t.name + "</span><kbd>" + t.key + "</kbd>";
+  b.className = "tool"; b.dataset.tool = t.id; b.setAttribute("aria-pressed", "false");
+  b.innerHTML = t.icon + '<span class="tl">' + t.name + "</span><kbd>" + kbText(t.id) + "</kbd>";
   b.addEventListener("click", function () { setTool(t.id); });
   toolsEl.appendChild(b);
 });
+stripEl.addEventListener("wheel", function (ev) { if (stripEl.scrollWidth > stripEl.clientWidth && !ev.deltaX) { ev.preventDefault(); stripEl.scrollLeft += ev.deltaY; } }, { passive: false }); /* the wheel moves along the cards */
 var TAB_IC = { rooms: "tabRooms", spells: "tabSpells", traps: "tabTraps", creatures: "tabCreatures" };
 Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
   b.innerHTML = IC[TAB_IC[b.dataset.tab]] + "<span>" + b.textContent + "</span>";
@@ -5859,7 +6016,7 @@ var cards = [];
 function addCard(o) {
   var b = document.createElement(o.act ? "button" : "div");
   b.className = "card";
-  b.innerHTML = '<span class="card-ico">' + o.icon + '</span><span class="card-name"></span><span class="card-sub"></span><span class="card-meta"></span>' + (o.key ? "<kbd>" + o.key + "</kbd>" : "");
+  b.innerHTML = '<span class="card-ico">' + o.icon + '</span><span class="card-name"></span><span class="card-sub"></span><span class="card-meta"></span>' + (o.key ? "<kbd>" + (o.key <= 9 ? o.key : o.id && KBD[o.id] ? kbText(o.id) : "") + "</kbd>" : "");
   o.el = b; o.nameEl = b.querySelector(".card-name"); o.subEl = b.querySelector(".card-sub"); o.metaEl = b.querySelector(".card-meta");
   if (o.act) b.addEventListener("click", function () { snd("click"); o.act(); updateCards(); });
   stripEl.appendChild(b); cards.push(o); o.update();
@@ -5872,7 +6029,7 @@ function buildStrip() {
   if (tab === "rooms") {
     [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 9, 10].filter(function (r) { return r === R_BRIDGE ? mapWater : r === R_SBRIDGE ? mapLava : true; }).forEach(function (r) { var key = k++; (function (r, key) {
       var R = ROOMS[r];
-      addCard({ icon: IC[R.icon], key: key, act: function () { if (!roomUnlocked(r)) { toast("Research the " + R.name + " in a Library first."); return; } setTool("room:" + r); },
+      addCard({ id: "room:" + r, icon: IC[R.icon], key: key, act: function () { if (!roomUnlocked(r)) { toast("Research the " + R.name + " in a Library first."); return; } setTool("room:" + r); },
         update: function () {
           var lock = !roomUnlocked(r);
           this.el.classList.toggle("locked", lock); this.el.classList.toggle("poor", !lock && totalGold() < roomCost(r));
@@ -5886,7 +6043,7 @@ function buildStrip() {
   } else if (tab === "traps") {
     for (var tk = 1; tk <= 3; tk++) (function (tk, key) {
       var T = TRAPS[tk];
-      addCard({ icon: IC[T.icon], key: key, act: function () { if (!roomCount[R_WORK]) { toast(unlocked.workshop ? "Build a Workshop first." : "Research the Workshop in a Library first."); return; } setTool("trap:" + tk); },
+      addCard({ id: "trap:" + tk, icon: IC[T.icon], key: key, act: function () { if (!roomCount[R_WORK]) { toast(unlocked.workshop ? "Build a Workshop first." : "Research the Workshop in a Library first."); return; } setTool("trap:" + tk); },
         update: function () {
           var lock = !roomCount[R_WORK], c = 0;
           trapTiles.forEach(function (n) { if (trap[n] === tk) c++; });
@@ -5905,7 +6062,7 @@ function buildStrip() {
   } else if (tab === "spells") {
     SPELL_ORDER.forEach(function (id) {
       var S = SPELLS[id], key = k++;
-      addCard({ icon: IC[S.icon], key: key, act: function () {
+      addCard({ id: "spell:" + id, icon: IC[S.icon], key: key, act: function () {
           if (S.research && !unlocked[S.research]) { toast("Research " + S.name + " in a Library first."); return; }
           if (id === "rally" && rally) { rally = null; toast("War Horn cancelled."); buildStrip(); return; }
           setTool("spell:" + id);
@@ -5927,7 +6084,8 @@ function buildStrip() {
       setText(this.metaEl, '<span class="prog"><i style="width:' + (f * 100).toFixed(0) + '%"></i></span>');
     } });
   } else {
-    addCard({ icon: dot(UT.scuttler.col, "S"), key: k++, act: function () { pickType("scuttler"); },
+    addCard({ icon: IC.tabCreatures, act: function () { toggleList(); }, update: function () { setText(this.nameEl, "Full list"); setText(this.subEl, "Sort and find them" + (kbText("list") ? " (" + kbText("list") + ")" : "")); setText(this.metaEl, ""); } });
+    addCard({ id: "cr:scuttler", icon: dot(UT.scuttler.col, "S"), key: k++, act: function () { pickType("scuttler"); },
       update: function () {
         var c = countType("scuttler");
         setText(this.nameEl, "Scuttler"); setText(this.subEl, "Digs, claims, hauls");
@@ -5935,7 +6093,7 @@ function buildStrip() {
       } });
     CR_TYPES.forEach(function (t) {
       var U = UT[t], key = k++;
-      addCard({ icon: dot(U.col, U.name.charAt(0)), key: key, act: function () { pickType(t); },
+      addCard({ id: "cr:" + t, icon: dot(U.col, U.name.charAt(0)), key: key, act: function () { pickType(t); },
         update: function () {
           var c = countType(t);
           this.el.classList.toggle("locked", c.total === 0 && !U.req());
@@ -6254,7 +6412,10 @@ function primaryAction(lp, type) {
   if (tool === "hand") {
     var e = unitAt(lp, type, true, held.length ? (type === "touch" ? 16 : 12) : 0);
     if (e) { pickUp(e); return; }
-    if (held.length) { var n = pickTile(lp[0], lp[1]); if (n >= 0) dropAt(n); }
+    if (held.length) { var n = pickTile(lp[0], lp[1]); if (n >= 0) dropAt(n); return; }
+    /* nothing of yours to lift: keep the details of a hero, a rival's creature, a room or a landmark open; anything else closes them */
+    var fe = unitAt(lp, type, false), tn = fe ? -1 : pickTile(lp[0], lp[1]);
+    if (fe) openInfo(fe, -1); else if (tn >= 0 && seen(tn) && (struct[tn] || trap[tn] || (room[tn] && !isBr(room[tn])))) openInfo(null, tn); else if (!infoEl.hidden) closeInfo();
     return;
   }
   if (tool === "slap") { var s = unitAt(lp, type, true); if (s) slap(s); return; }
@@ -6359,26 +6520,27 @@ window.addEventListener("keydown", function (ev) {
     return;
   }
   var c = ev.code;
-  if (cfg.duel && !/^(Space|Period|NumpadDecimal|Escape|Arrow|KeyW|KeyA|KeyS|KeyD|KeyQ|KeyE|KeyM)/.test(c)) return; /* the duel: camera, pause, speed and the menu only */
-  if (cfg.duel && /^(Arrow|KeyW|KeyA|KeyS|KeyD|KeyQ|KeyE)/.test(c)) { CINE.user = 10; CINE.tx = null; }
-  keys[c] = true;
-  if (c === "KeyL") { openLog(); return; }
+  if (cfg.duel) { var did = kbFind(kbCode(ev)); if (!/^(Escape|Arrow|NumpadDecimal)/.test(c) && !(did && /^(pan|rot|pause|speed|mute)/.test(did))) return; /* the duel: camera, pause, speed and the menu only */
+    if (/^Arrow/.test(c) || (did && /^(pan|rot)/.test(did))) { CINE.user = 10; CINE.tx = null; } }
+  var plain = !ev.shiftKey && !ev.altKey, id = kbFind(kbCode(ev));
+  if (plain || !id) keys[c] = true; /* Shift+1 and the like pick a tool, they don't move the view */
   if (c === "Tab") { ev.preventDefault(); var order = ["rooms", "spells", "traps", "creatures"]; setTab(order[(order.indexOf(tab) + (ev.shiftKey ? 3 : 1)) % 4]); setDock(true); return; }
   if (possessed && (c === "Space" || c === "Enter")) { ev.preventDefault(); pAttack = true; return; }
   if (possessed && c === "Escape") { stopPossess(); return; }
-  if (c === "Space") { ev.preventDefault(); togglePause(); return; }
+  if (c === "Escape" && !listEl.hidden) { toggleList(false); return; }
   if (c === "Escape" && tool === "hand" && !held.length && !possessed) { openPause(); return; }
-  if (c === "Escape" || c === "KeyH") { setTool("hand"); return; }
-  if (c === "KeyB") { setTool("slap"); return; }
-  if (c === "KeyT") { setTool("dig"); return; }
-  if (c === "KeyV") { setTool("sell"); return; }
-  if (c === "KeyM") { opts.vol = opts.vol > 0 ? 0 : 0.8; saveOpts(); applyVolumes(); toast(opts.vol ? "Sound on." : "Sound muted. Press M to turn it back on."); return; }
-  if (c === "KeyF") { focusOn(heart.x, heart.z - 2); return; }
-  if (c === "Period" || c === "NumpadDecimal") { cycleSpeed(); return; }
+  if (c === "Escape") { setTool("hand"); return; }
+  if (id && !KB_HOLD.test(id)) {
+    ev.preventDefault(); if (ev.repeat && id !== "next") return;
+    if (possessed && !/^(speed|log|mute)$/.test(id)) return; /* the hands are busy: only sound, speed and the log */
+    if (cfg.duel && !/^(pause|speed|mute)$/.test(id)) return;
+    kbRun(id); return;
+  }
+  if (c === "NumpadDecimal") { cycleSpeed(); return; }
   if (ev.key === "?" || c === "F1") { ev.preventDefault(); openHelp(); return; }
   var m = /^(Digit|Numpad)([1-9])$/.exec(c);
   if (m) {
-    var list = cards.filter(function (o) { return o.act; }), o = list[+m[2] - 1];
+    var list = cards.filter(function (o) { return o.act && o.key; }), o = list[+m[2] - 1];
     if (o) { o.act(); updateCards(); }
     return;
   }
@@ -6388,17 +6550,19 @@ window.addEventListener("keyup", function (ev) { keys[ev.code] = false; });
 window.addEventListener("blur", function () { keys = {}; });
 function handleKeys(dt) {
   if (overlayOpen()) return;
-  if (possessed) { if (keys.KeyQ) cam.yawT += 1.8 * dt; if (keys.KeyE) cam.yawT -= 1.8 * dt; return; }
+  if (possessed) { if (kbHeld("rotL")) cam.yawT += 1.8 * dt; if (kbHeld("rotR")) cam.yawT -= 1.8 * dt; return; }
   var fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = -fz, rz = fx, mx = 0, mz = 0, s = cam.dist * 1.1 * dt;
-  if (keys.KeyW || keys.ArrowUp) { mx += fx; mz += fz; }
-  if (keys.KeyS || keys.ArrowDown) { mx -= fx; mz -= fz; }
-  if (keys.KeyD || keys.ArrowRight) { mx += rx; mz += rz; }
-  if (keys.KeyA || keys.ArrowLeft) { mx -= rx; mz -= rz; }
+  if (kbHeld("panUp") || keys.ArrowUp) { mx += fx; mz += fz; }
+  if (kbHeld("panDown") || keys.ArrowDown) { mx -= fx; mz -= fz; }
+  if (kbHeld("panRight") || keys.ArrowRight) { mx += rx; mz += rz; }
+  if (kbHeld("panLeft") || keys.ArrowLeft) { mx -= rx; mz -= rz; }
+  var ed = edgeDir(); if (ed && !mx && !mz) { mx = rx * ed[0] + fx * ed[1]; mz = rz * ed[0] + fz * ed[1]; }
+  if ((mx || mz) && INFO.follow) infoFollow(null);
   if (mx || mz) { cam.tx += mx * s; cam.tz += mz * s; }
-  if (keys.KeyQ) cam.yawT += 1.8 * dt;
-  if (keys.KeyE) cam.yawT -= 1.8 * dt;
-  if (keys.KeyZ) cam.distT -= 16 * dt;
-  if (keys.KeyX) cam.distT += 16 * dt;
+  if (kbHeld("rotL")) cam.yawT += 1.8 * dt;
+  if (kbHeld("rotR")) cam.yawT -= 1.8 * dt;
+  if (kbHeld("zoomIn")) cam.distT -= 16 * dt;
+  if (kbHeld("zoomOut")) cam.distT += 16 * dt;
 }
 
 /* buttons */
@@ -6448,7 +6612,15 @@ joyEl.addEventListener("pointerup", joyEnd); joyEl.addEventListener("pointercanc
 $("phAttack").addEventListener("pointerdown", function (ev) { ev.preventDefault(); ev.stopPropagation(); pAttack = true; });
 $("btnHome").addEventListener("click", function () { focusOn(heart.x, heart.z - 2); });
 var wasPaused = false;
-function openHelp() { wasPaused = paused; if (!paused) togglePause(); $("help").hidden = false; $("helpClose").focus(); }
+function helpKeys() {
+  var k = function () { return Array.prototype.map.call(arguments, kbText).filter(Boolean).join(", ") || "No key"; };
+  $("helpKeys").innerHTML = [["Left click", "Lift a creature, or keep a hero's or room's details open"], ["Right click", "Drop a creature, slap one, or put a spell away"], ["Right drag, arrows", "Move the view (also " + k("panUp", "panLeft", "panDown", "panRight") + ")"],
+    ["Wheel", "Zoom. Right in, the view drops low (also " + k("zoomIn", "zoomOut") + ")"], ["Middle drag", "Rotate (also " + k("rotL", "rotR") + ")"], [k("hand", "slap", "dig", "sell"), "Hand, Slap, Dig, Sell"],
+    ["Tab, 1 to 9", "Switch tab, pick a card"], [k("room:1") + "...", "Pick a room from any tab"], [k("spell:summon") + "...", "Pick a spell or trap from any tab"], [k("list"), "Creature list"], [k("next"), "Next creature that needs you"],
+    [k("pause", "speed", "fire"), "Pause, game speed, go to fire"], [k("save1", "view1"), "Save a view, go back to it"], ["Possess", "Move keys to walk, click or Space to strike, Escape to release"]
+  ].map(function (r) { return "<dt>" + escH(r[0]) + "</dt><dd>" + escH(r[1]) + "</dd>"; }).join("");
+}
+function openHelp() { helpKeys(); wasPaused = paused; if (!paused) togglePause(); $("help").hidden = false; $("helpClose").focus(); }
 function closeHelp() { $("help").hidden = true; try { localStorage.setItem(HELP_KEY, "1"); } catch (e) {} if (paused && !wasPaused) togglePause(); }
 $("btnHelp").addEventListener("click", openHelp);
 function objTap() {
@@ -6689,10 +6861,14 @@ function updateEntityMeshes(dt, t) {
   }
 }
 function updateHover() {
-  hoverEnt = null; hoverMesh.visible = false; spellRing.visible = false; selRing.visible = false;
+  var hw = hoverEnt, hr = hoverRoom; updateHover2(); if (hoverEnt !== hw || hoverRoom !== hr) pcSum(true);
+}
+var hoverRoom = -1;
+function updateHover2() {
+  hoverEnt = null; hoverRoom = -1; hoverMesh.visible = false; spellRing.visible = false; selRing.visible = false;
   if (!hoverOn || lastType !== "mouse" || gest || (drag && (drag.kind === "pan" || drag.kind === "rpan" || drag.kind === "rotate"))) { tooltipEl.hidden = true; return; }
   var lp = [hoverX, hoverY], e = unitAt(lp, "mouse", false), n = pickTile(hoverX, hoverY);
-  hoverEnt = e;
+  hoverEnt = e; if (!e && n >= 0 && seen(n) && room[n] && !isBr(room[n]) && !isPaintTool(tool) && !held.length) hoverRoom = n;
   if (e) { selRing.visible = true; selRing.position.set(e.x + e.ox, 0.03, e.z + e.oz); var rs = 0.3 * (UT[e.type].scale || 1); selRing.scale.set(rs, rs, rs); }
   if (n >= 0 && (isPaintTool(tool) || tool.indexOf("spell:") === 0 || (tool === "hand" && held.length))) {
     var t = tiles[n], y = (t === T_FLOOR || liquid(t)) ? 0.02 : (t === T_BED ? WALL_H + 0.32 : wallH(n) + 0.02), ok = true;
@@ -6791,6 +6967,7 @@ function infoTick(rdt) {
   var f = INFO.follow;
   if (f && (f.dead || f.held || possessed)) { INFO.follow = null; INFO.h = ""; f = null; }
   if (f) { var k = Math.min(1, rdt * 6); cam.tx += (f.x + (f.ox || 0) - cam.tx) * k; cam.tz += (f.z + (f.oz || 0) - cam.tz) * k; }
+  if (!listEl.hidden) { if (mode === "none" || cfg.duel) toggleList(false); LIST.t -= rdt; if (LIST.t <= 0) { LIST.t = 0.5; drawList(); } }
   if (infoEl.hidden) return;
   if (possessed || mode === "none") { closeInfo(); return; }
   var e = INFO.e;
@@ -7716,6 +7893,13 @@ var SCREENS = {
       statsHtml([["Time", fmtTime(elapsed)], ["Raids survived", waveNo], ["Heroes slain", kills]]) +
       '<div class="sheet-actions"><button class="btn-main" data-act="main">Main menu</button></div>';
   },
+  controls: function () {
+    var g = [], h = "<h2>Controls</h2><p>Pick a key to change it, then press the new one. Escape keeps the old key and Delete removes it.</p>" + '<p class="dim-p kb-msg" aria-live="polite">' + (kbMsg || "Arrows also move the view. 1 to 9 pick a card from the open tab, Tab switches tabs.") + "</p>";
+    KB.forEach(function (a) { if (g.indexOf(a[2]) < 0) g.push(a[2]); });
+    return h + g.map(function (n) { return '<section class="grp"><h3>' + n + '</h3><div class="kb-grid">' + KB.filter(function (a) { return a[2] === n; }).map(function (a) {
+      return '<div class="kb-row"><span>' + a[1] + '</span><button type="button" class="kb-key' + (kbCap === a[0] ? " wait" : "") + '" data-act="kbset" data-arg="' + a[0] + '" aria-label="' + a[1] + ": " + (kbText(a[0]) || "no key") + '">' + (kbCap === a[0] ? "Press a key" : kbText(a[0]) || "None") + "</button></div>"; }).join("") + "</div></section>"; }).join("") +
+      '<div class="sheet-actions"><button class="btn-main" data-act="kbdone">Done</button><button class="btn-sec" data-act="kbreset">Use the default keys</button></div>';
+  },
   options: function () {
     return "<h2>Options</h2>" + '<section class="grp"><h3>Sound</h3>' +
       field("Volume", segHtml("vol", opts.vol, [[0, "Off"], [0.4, "Low"], [0.8, "Medium"], [1, "High"]], "opt")) +
@@ -7738,6 +7922,9 @@ var SCREENS = {
       field("Creature models", segHtml("creatures", opts.creatures, [["sculpted", "New"], ["classic", "Classic"]], "opt")) +
       field("Hero models", segHtml("heroes", opts.heroes, [["sculpted", "New"], ["kaykit", "KayKit"]], "opt")) +
       field("Particles", segHtml("particles", opts.particles, [["full", "Full"], ["low", "Reduced"]], "opt")) +
+      '</section><section class="grp"><h3>Controls</h3>' +
+      field("Keys", '<div><button class="btn-sec" data-act="controls">See and change keys</button></div>') +
+      field("Edge scrolling", segHtml("edge", opts.edge || "fs", [["off", "Off"], ["fs", "In full screen"], ["on", "Always"]], "opt")) +
       '</section><section class="grp"><h3>Game</h3>' +
       field("Close-up camera", segHtml("lowcam", opts.lowcam === false ? "off" : "on", [["on", "Low angle"], ["off", "Fixed angle"]], "opt")) +
       field("Control hints", segHtml("hints", opts.hints ? "on" : "off", [["on", "Shown"], ["off", "Hidden"]], "opt")) +
@@ -7799,12 +7986,12 @@ var SCREENS = {
 /* Skirmish settings opened from the Multiplayer lobby confirm and go back there instead of starting a solo game. */
 var skFromMp = false;
 function showScreen(name, arg) {
-  if (name === "options" && screenName !== "options") optsBack = screenName === "pause" ? "pause" : "main";
-  if (name !== "options") pendingReset = false;
+  if (name === "options" && screenName !== "options" && screenName !== "controls") optsBack = screenName === "pause" ? "pause" : "main";
+  if (name !== "options") pendingReset = false; if (name !== "controls") kbCap = null;
   screenName = name; menuSheet.innerHTML = SCREENS[name](arg);
   menuSheet.classList.toggle("small", name === "pause");
   menuSheet.classList.toggle("mainmenu", name === "main");
-  menuSheet.classList.toggle("long", /^(skirmish|options|multiplayer|campaign|slots|cleared)$/.test(name));
+  menuSheet.classList.toggle("long", /^(skirmish|options|controls|multiplayer|campaign|slots|cleared)$/.test(name));
   menuOv.classList.toggle("live", name === "main" && mode === "none");
   menuOv.hidden = false; tooltipEl.hidden = true; menuOv.scrollTop = 0;
   if (lastType === "mouse") { var f = menuSheet.querySelector("button:not([disabled])"); if (f) try { f.focus({ preventScroll: true }); } catch (e) {} }
@@ -7859,6 +8046,10 @@ var ACTS = {
   showcaseMenu: function () { showScreen("showcaseMenu"); },
   duel: function () { if (resizeTo(DEF_W, DEF_H, "duel")) return; startDuel(); },
   options: function () { showScreen("options"); },
+  controls: function () { kbCap = null; kbMsg = ""; showScreen("controls"); },
+  kbset: function (id) { kbCap = id; kbMsg = ""; showControls(); var b = menuSheet.querySelector(".kb-key.wait"); if (b) b.focus({ preventScroll: true }); },
+  kbreset: function () { kbCap = null; delete opts.keys; saveOpts(); kbRefresh(); kbMsg = "All keys are back to their defaults."; showControls(); },
+  kbdone: function () { kbCap = null; showScreen("options"); },
   help: function () { openHelp(); },
   resume: function () { hideMenu(); },
   back: function () { showScreen(optsBack === "pause" && mode !== "none" && !gameOver ? "pause" : "main"); },
@@ -8348,8 +8539,8 @@ function netGuestFrame(dt) {
     if (possessed.dead) { possessed = null; possUiOff(); }
     else {
       var ix = joyV.x, iy = joyV.y;
-      if (keys.KeyW || keys.ArrowUp) iy += 1; if (keys.KeyS || keys.ArrowDown) iy -= 1;
-      if (keys.KeyD || keys.ArrowRight) ix += 1; if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+      if (kbHeld("panUp") || keys.ArrowUp) iy += 1; if (kbHeld("panDown") || keys.ArrowDown) iy -= 1;
+      if (kbHeld("panRight") || keys.ArrowRight) ix += 1; if (kbHeld("panLeft") || keys.ArrowLeft) ix -= 1;
       ix = clamp(ix, -1, 1); iy = clamp(iy, -1, 1);
       NET.pinT = (NET.pinT || 0) - dt;
       var ch = !NET.pin || Math.abs(ix - NET.pin[0]) > 0.05 || Math.abs(iy - NET.pin[1]) > 0.05 || Math.abs(cam.yaw - NET.pin[2]) > 0.05;
@@ -8671,7 +8862,7 @@ window.__ed = { handDbg: function () { var ud = VW.obj.userData, out = []; [0, 1
   tile: function (x, y) { var n = idx(x, y); return { t: tiles[n], o: owner[n], r: room[n], s: struct[n], m: mark[n] }; },
   giveGold: function (a) { return addGoldAny(a); },
   setRaid: function (t) { raidT = t; },
-  ents: function () { return ents; },
+  ents: function () { return ents; }, tool: function () { return tool; }, camOf: function () { return { tx: cam.tx, tz: cam.tz, dist: cam.dist, distT: cam.distT, pitch: cam.pitch }; },
   propDetail: function (k, sc) { if (k != null) PROP_DET.k = k; if (sc != null) PROP_DET.scale = sc; PROP_DET.mats.forEach(function (m) { m.needsUpdate = true; }); return PROP_DET.mats.length; },
   cpFlames: function () { return CPF; },
   probe: function (px, py) { /* what is drawn at a screen pixel: object name, material type and colour */

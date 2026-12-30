@@ -512,6 +512,24 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
   body.pc #pcSpeed .rbtn { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } .meter i { transition: none; } }
+/* PC: hover help, creature list, key settings */
+#pcTip { position: fixed; z-index: 9; left: 0; top: 0; max-width: 300px; pointer-events: none; padding: 9px 12px; border-radius: 8px; background: #17110d; border: 1px solid var(--rim); box-shadow: 0 6px 18px rgba(0, 0, 0, .6); color: var(--fg); font: 500 14px/1.35 var(--font-ui); }
+#pcTip b { font-size: 15px; } #pcTip p { margin: 5px 0 0; } #pcTip .dim { color: var(--muted); } #pcTip .warn { color: #ffb3a6; } #pcTip kbd { margin-left: 4px; }
+#pcSum .ps-prev { overflow: hidden; } #pcSum .ps-prev .ic-head { margin-top: 0; }
+#crList { position: absolute; z-index: 3; left: 16px; bottom: calc(var(--pcH) + 14px); width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - var(--pcH) - 190px); display: flex; flex-direction: column; box-sizing: border-box; background: var(--rivets), var(--slab); border: 2px solid var(--rim); border-radius: 10px; box-shadow: var(--bevel), 0 8px 24px rgba(0, 0, 0, .6); color: var(--fg); font: 500 14px/1.25 var(--font-ui); }
+#crList[hidden] { display: none; } body.cine #crList { display: none; }
+#crList header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 6px; } #crList h4 { margin: 0; font: 400 19px/1 var(--font-display); color: var(--ember); }
+#crListX { width: 30px; height: 30px; border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; } #crListX:hover { color: var(--fg); }
+#crList .cl-wrap { overflow-y: auto; min-height: 60px; margin: 0 10px; background: rgba(10, 7, 5, .6); border-radius: 6px; box-shadow: var(--carve); }
+#crList table { width: 100%; border-collapse: collapse; } #crList th { position: sticky; top: 0; background: #1d1612; text-align: left; padding: 0; }
+#crList th button { width: 100%; padding: 8px 9px; border: 0; background: none; color: var(--muted); font: 600 13px/1 var(--font-ui); text-align: left; cursor: pointer; white-space: nowrap; } #crList th button:hover { color: var(--fg); }
+#crList th[aria-sort="ascending"] button, #crList th[aria-sort="descending"] button { color: var(--ember); } #crList th[aria-sort="ascending"] button::after { content: " \25B4"; } #crList th[aria-sort="descending"] button::after { content: " \25BE"; }
+#crList td { padding: 6px 9px; border-top: 1px solid rgba(255, 220, 170, .06); font-variant-numeric: tabular-nums; white-space: nowrap; } #crList td.cl-do { white-space: normal; color: var(--muted); } #crList td.bad { color: #ffb3a6; }
+#crList tbody tr[data-id] { cursor: pointer; } #crList tbody tr[data-id]:hover { background: rgba(255, 150, 70, .1); } #crList tbody tr.on { background: rgba(255, 122, 47, .2); }
+#crList .cl-name { border: 0; background: none; padding: 0; color: inherit; font: 600 14px/1.2 var(--font-ui); cursor: pointer; display: flex; align-items: center; gap: 7px; } #crList .cl-name i { width: 9px; height: 9px; border-radius: 50%; }
+#crList footer { padding: 8px 14px 11px; color: var(--muted); font-size: 13px; }
+.kb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 22px; padding-bottom: 10px; } .kb-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kb-key { min-width: 92px; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--rim); background: #0f0b09; color: var(--fg); font: 600 14px/1 var(--font-ui); cursor: pointer; } .kb-key:hover { border-color: var(--ember); } .kb-key.wait { background: var(--ember-hot); color: #1a0f0a; }
 /* PC: frame-rate meter (Options > Graphics > Frame rate) */
 #fpsMeter { position: fixed; left: 10px; top: 10px; z-index: 60; font: 600 12px/1.2 ui-monospace, Consolas, monospace; color: #ffcf8a; background: rgba(12,8,6,.72); border: 1px solid rgba(255,170,90,.25); border-radius: 6px; padding: 4px 8px; pointer-events: none; white-space: pre-line; }
 </style>
@@ -594,6 +612,8 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
     </div>
   </div>
   <div id="pcBar" hidden aria-label="Command bar"><div id="pcMap"></div><div id="pcInfo"><div id="pcSum"></div></div><div id="pcDock"></div><div id="pcSpeed"></div></div>
+  <section id="crList" hidden aria-label="Your creatures"><header><h4>Your creatures</h4><button type="button" id="crListX" aria-label="Close">&times;</button></header><div class="cl-wrap"><table><thead><tr id="crListHead"></tr></thead><tbody id="crListBody"></tbody></table></div><footer id="crListFoot"></footer></section>
+  <div id="pcTip" role="tooltip" hidden></div>
   <div id="joy" hidden><div id="joyKnob"></div></div>
   <button id="phAttack" hidden aria-label="Attack">Attack</button>
   <div id="tooltip" hidden></div>
@@ -606,26 +626,15 @@ body.pc #pcSpeed .rbtn { width: 48px; height: 48px; }
       <div class="cols">
         <section>
           <h3>Mouse and keyboard</h3>
-          <dl class="keys">
-            <dt>Left click, drag</dt><dd>Use the selected tool</dd>
-            <dt>Right click</dt><dd>Drop a creature, slap one, or put a spell away</dd>
-            <dt>Hold left click</dt><dd>Details of a creature, hero or room</dd>
-            <dt>Right drag, WASD</dt><dd>Move the view</dd>
-            <dt>Q, E, middle drag</dt><dd>Rotate</dd>
-            <dt>Wheel, Z, X</dt><dd>Zoom</dd>
-            <dt>H, B, T, V</dt><dd>Hand, Slap, Dig, Sell</dd>
-            <dt>Tab, 1 to 7</dt><dd>Switch panel, pick a card</dd>
-            <dt>Space, F, period</dt><dd>Pause, go to fire, game speed</dd>
-            <dt>M</dt><dd>Mute or unmute sound</dd>
-            <dt>Possess</dt><dd>WASD to move, click or Space to strike or dig, Escape to release</dd>
-          </dl>
+          <dl class="keys" id="helpKeys"></dl>
         </section>
         <section>
           <h3>Messages and map</h3>
           <dl class="keys">
             <dt>Go</dt><dd>On a message or a log row: jump to where it happened</dd>
             <dt>Minimap</dt><dd>Click to jump there</dd>
-            <dt>Info panel</dt><dd>Shows the creature, hero or room you held left click on; otherwise a summary of your dungeon</dd>
+            <dt>Info panel</dt><dd>Shows whatever you point at, or the hero or room you clicked</dd>
+            <dt>Change keys</dt><dd>Menu, Options, Controls</dd>
           </dl>
         </section>
       </div>
