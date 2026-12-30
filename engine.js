@@ -74,6 +74,7 @@ THREE.MeshLambertMaterialOrig = T.MeshLambertMaterial;
 
 window.THREE = THREE;
 const s = document.createElement("script");
-s.src = "game.js?v=" + (window.ED_BUILD || "1");
+/* a fresh address every load, so an update shows at once instead of after the browser cache runs out */
+s.src = "game.js?t=" + Date.now();
 s.onerror = () => { const l = document.getElementById("loading"); if (l) { l.textContent = "The game script didn't load."; l.classList.add("err"); } };
 document.body.appendChild(s);
